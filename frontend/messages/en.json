@@ -972,6 +972,9 @@
     },
     "input": {
       "messageLabel": "Message",
+      "polish": "Polish",
+      "polishing": "Polishing…",
+      "polishFailed": "Could not polish the draft.",
       "placeholder": "Ask the daoist...",
       "groupPlaceholder": "Ask the group... Type @ to mention a member",
       "readOnlyPlaceholder": "History-only conversation",

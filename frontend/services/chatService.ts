@@ -36,6 +36,10 @@ export function getSession(sessionId: string): Promise<ChatSession> {
   return get<ChatSession>(`/chat/sessions/${sessionId}`)
 }
 
+export function polishChatDraft(sessionId: string, content: string): Promise<{ content: string }> {
+  return post(`/chat/sessions/${encodeURIComponent(sessionId)}/polish`, { content })
+}
+
 /**
  * 创建会话
  */
