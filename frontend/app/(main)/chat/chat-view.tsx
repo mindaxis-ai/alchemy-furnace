@@ -50,7 +50,7 @@ import { ActionFeedback } from '@/components/interaction/action-feedback'
 import { useChatLaunchFlow, type LaunchState } from '@/hooks/use-chat-launch-flow'
 import { chatSessionHref } from '@/lib/chat-route'
 import { validateAvatarField } from '@/lib/avatar-validation'
-import { getChatReadiness } from '@/services/chatService'
+import { getChatReadiness, polishChatDraft } from '@/services/chatService'
 import type { Agent, ChatReadiness } from '@/services/types'
 
 type ChatMode = 'single' | 'group'
@@ -705,6 +705,8 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
 
         {/* 输入框 */}
         <ChatInput
+          key={currentSession.id}
+          sessionId={currentSession.id}
           value={input}
           onChange={setInput}
           onSend={handleSendOnce}
@@ -1171,6 +1173,7 @@ function AgentSelectModal({
 /* ========== 子组件:输入框(@ 补全集成) ========== */
 
 function ChatInput({
+  sessionId,
   value,
   onChange,
   onSend,
@@ -1181,6 +1184,7 @@ function ChatInput({
   disabled,
   disabledReason,
 }: {
+  sessionId: string
   value: string
   onChange: (v: string) => void
   onSend: () => void
@@ -1193,6 +1197,46 @@ function ChatInput({
 }) {
   const t = useTranslations('chatView')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const activePolish = useRef<symbol | null>(null)
+  const [polishing, setPolishing] = useState(false)
+  const [polishFailed, setPolishFailed] = useState(false)
+  useEffect(() => () => {
+    activePolish.current = null
+  }, [])
+
+  const invalidatePolish = () => {
+    activePolish.current = null
+    setPolishing(false)
+    setPolishFailed(false)
+  }
+
+  const polish = async () => {
+    if (activePolish.current || disabled || streaming || !value.trim()) return
+    const token = Symbol()
+    activePolish.current = token
+    setPolishing(true)
+    setPolishFailed(false)
+    try {
+      const result = await polishChatDraft(sessionId, value)
+      if (activePolish.current === token) {
+        onChange(result.content)
+        setMention(null)
+        setPopPos(null)
+      }
+    } catch {
+      if (activePolish.current === token) setPolishFailed(true)
+    } finally {
+      if (activePolish.current === token) {
+        activePolish.current = null
+        setPolishing(false)
+      }
+    }
+  }
+
+  const send = () => {
+    invalidatePolish()
+    onSend()
+  }
   useEffect(() => {
     const textarea = textareaRef.current
     if (!textarea) return
@@ -1259,6 +1303,7 @@ function ChatInput({
     const after = value.slice(textareaRef.current?.selectionStart || mention.start + 1 + mention.query.length)
     const inserted = `@${name} `
     const next = before + inserted + after
+    invalidatePolish()
     onChange(next)
     setMention(null)
     setPopPos(null)
@@ -1302,7 +1347,7 @@ function ChatInput({
     // Enter 发送(非 IME)
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
-      onSend()
+      send()
     }
   }
 
@@ -1314,6 +1359,7 @@ function ChatInput({
             ref={textareaRef}
             value={value}
             onChange={e => {
+              invalidatePolish()
               onChange(e.target.value)
               updateMention(e.target.value, e.target.selectionStart || 0)
             }}
@@ -1340,9 +1386,18 @@ function ChatInput({
           )}
         </div>
         <div className="mt-2 flex items-center justify-end gap-2">
+          {polishFailed && <span role="alert" className="text-xs text-destructive">{t('input.polishFailed')}</span>}
+          <button
+            type="button"
+            onClick={() => void polish()}
+            disabled={disabled || streaming || polishing || !value.trim()}
+            className="h-8 rounded-full px-3 text-sm text-foreground transition-colors hover:bg-accent disabled:opacity-40"
+          >
+            {t(polishing ? 'input.polishing' : 'input.polish')}
+          </button>
           <button
             aria-label={streaming ? t('input.stop') : t('input.send')}
-            onClick={streaming ? onStop : onSend}
+            onClick={streaming ? onStop : send}
             disabled={!streaming && (disabled || !value.trim())}
             className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-colors hover:bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-30"
             title={streaming ? t('input.stop') : t('input.send')}

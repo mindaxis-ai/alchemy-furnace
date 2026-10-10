@@ -972,6 +972,9 @@
     },
     "input": {
       "messageLabel": "消息",
+      "polish": "润色",
+      "polishing": "润色中…",
+      "polishFailed": "润色失败，请稍后重试。",
       "placeholder": "向道人请教...",
       "groupPlaceholder": "向道人请教...输入 @ 提及群成员",
       "readOnlyPlaceholder": "当前会话仅可查看历史",
