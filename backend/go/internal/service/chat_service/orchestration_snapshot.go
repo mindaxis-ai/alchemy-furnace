@@ -102,6 +102,11 @@ func (s *Chat) BuildOrchestrationRequest(ctx context.Context, session *model.Cha
 			}
 		}
 		agentID := got.DaoAgentID
+		for _, skill := range got.Skills {
+			if skill.Enabled {
+				systemPrompt += "\n\n# Skill: " + skill.Name + "\n" + skill.Instructions
+			}
+		}
 		req.Agents = append(req.Agents, orchestration.Agent{
 			AgentID:          agentID,
 			Name:             got.Name,

@@ -46,12 +46,13 @@ import { useUnsavedChanges } from '@/hooks/use-unsaved-changes'
 import { clearPendingOperation, listPendingOperations, recoverOperation } from '@/lib/pending-operations'
 import { pillItemDetailHref } from '@/lib/entity-detail-route'
 import { AgentPillComposer } from '@/components/agent-pill-composer'
+import { AgentSkillsPanel } from '@/components/agents/agent-skills-panel'
 import { ConsumeInventoryPillModal } from '@/components/agents/consume-inventory-pill-modal'
 import { ActionFeedback } from '@/components/interaction/action-feedback'
 import { EntityAvatar } from '@/components/avatar/entity-avatar'
 import { AvatarSourceInput, type AvatarSourceError } from '@/components/avatar-source-input'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { ApiError } from '@/services/api'
+import { ApiError, isDesktop } from '@/services/api'
 import * as agentService from '@/services/agentService'
 import { listEffects } from '@/services/pillInventoryService'
 import * as modelService from '@/services/modelService'
@@ -952,6 +953,7 @@ export default function AgentDetailPage({ agentId }: AgentDetailPageProps) {
           {t('backToList')}
         </Link>
 
+        {isDesktop() && <AgentSkillsPanel key={agent.id} agentId={agent.id} />}
         {/* 道人信息头部 */}
         <div className="dao-card mb-6 p-5 md:p-6">
           <div className="flex flex-col gap-4 md:flex-row md:items-start">

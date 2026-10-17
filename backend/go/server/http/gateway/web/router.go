@@ -57,6 +57,12 @@ func Register(r *gin.Engine, isDesktop bool, guards ...gin.HandlerFunc) error {
 		agents.PUT("/:uuid/pills/:pill_uuid", router.Wrapper(agentHandler.UpdateAgentPill))
 		agents.DELETE("/:uuid/pills/:pill_uuid", router.Wrapper(agentHandler.UnbindPill))
 		agents.GET("/:uuid/pills", router.Wrapper(agentHandler.ListPills))
+		if isDesktop {
+			agents.GET("/:uuid/skills", router.Wrapper(agentHandler.ListSkills))
+			agents.POST("/:uuid/skills", router.Wrapper(agentHandler.ImportSkill))
+			agents.PUT("/:uuid/skills/:name", router.Wrapper(agentHandler.ToggleSkill))
+			agents.DELETE("/:uuid/skills/:name", router.Wrapper(agentHandler.DeleteSkill))
+		}
 
 		// 道人本地记忆(UUID 对外标识;kind 筛选 + active 状态筛选)
 		memories := agents.Group("/:uuid/memories")
