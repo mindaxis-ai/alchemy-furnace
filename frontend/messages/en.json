@@ -1,4 +1,12 @@
 {
+  "agentSkills": {
+    "title": "Skills",
+    "description": "Enable trusted instructions for this agent. Imported scripts are never run.",
+    "import": "Import SKILL.md",
+    "tooLarge": "Choose a file no larger than 32 KiB.",
+    "failed": "Could not load or update skills.",
+    "remove": "Remove {name}"
+  },
   "metadata": {
     "title": "Alchemy Furnace · Skill-Persona Alchemy",
     "description": "Fire as the spark, herbs as the base — a forge for language-mode golden pills and Daoist agents"

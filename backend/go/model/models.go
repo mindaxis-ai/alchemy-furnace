@@ -10,6 +10,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/alchemy-furnace/server/internal/agentskill"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -45,14 +46,15 @@ func (ElixirPill) TableName() string {
 // 道人是 AI 对话代理，拥有基础性格，可服用多个金丹获得语言模式/人格特质
 type DaoAgent struct {
 	Base
-	DaoAgentID    string `json:"-" gorm:"uniqueIndex;type:text;comment:业务主键(uuid.UUID.String())"`
-	Name          string `json:"name" gorm:"size:100;not null;comment:道人名称"`
-	Avatar        string `json:"avatar" gorm:"type:text;comment:头像 URL 或 data:image 数据 URI(≤1.5M 字符)"`
-	Personality   string `json:"personality" gorm:"type:text;comment:基础性格描述/系统提示词"`
-	ModelName     string `json:"model_name" gorm:"size:50;default:gpt-4o;comment:使用的LLM模型名称"`
-	Status        string `json:"status" gorm:"size:20;default:active;comment:状态: active(活跃)/inactive(停用)"`
-	Proactivity   int    `json:"proactivity" gorm:"default:50;comment:主动性/表达欲(0-100,群聊发言欲)"`
-	MemoryEnabled bool   `json:"memory_enabled" gorm:"not null;default:true;comment:是否启用本地记忆(检索/蒸馏)"`
+	DaoAgentID    string             `json:"-" gorm:"uniqueIndex;type:text;comment:业务主键(uuid.UUID.String())"`
+	Name          string             `json:"name" gorm:"size:100;not null;comment:道人名称"`
+	Avatar        string             `json:"avatar" gorm:"type:text;comment:头像 URL 或 data:image 数据 URI(≤1.5M 字符)"`
+	Personality   string             `json:"personality" gorm:"type:text;comment:基础性格描述/系统提示词"`
+	ModelName     string             `json:"model_name" gorm:"size:50;default:gpt-4o;comment:使用的LLM模型名称"`
+	Status        string             `json:"status" gorm:"size:20;default:active;comment:状态: active(活跃)/inactive(停用)"`
+	Proactivity   int                `json:"proactivity" gorm:"default:50;comment:主动性/表达欲(0-100,群聊发言欲)"`
+	MemoryEnabled bool               `json:"memory_enabled" gorm:"not null;default:true;comment:是否启用本地记忆(检索/蒸馏)"`
+	Skills        []agentskill.Skill `json:"-" gorm:"type:text;serializer:json"`
 	// EffectsRevision 能力编排版本：服用/移除/调权重顺序时同事务加一，用于缓存并发保护
 	EffectsRevision int `json:"-" gorm:"not null;default:0;comment:能力编排版本(单调递增)"`
 
