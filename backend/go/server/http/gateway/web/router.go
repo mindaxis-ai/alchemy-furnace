@@ -62,6 +62,10 @@ func Register(r *gin.Engine, isDesktop bool, guards ...gin.HandlerFunc) error {
 			agents.POST("/:uuid/skills", router.Wrapper(agentHandler.ImportSkill))
 			agents.PUT("/:uuid/skills/:name", router.Wrapper(agentHandler.ToggleSkill))
 			agents.DELETE("/:uuid/skills/:name", router.Wrapper(agentHandler.DeleteSkill))
+			agents.GET("/:uuid/mcp", router.Wrapper(agentHandler.GetMCP))
+			agents.PUT("/:uuid/mcp", router.Wrapper(agentHandler.ConfigureMCP))
+			agents.DELETE("/:uuid/mcp", router.Wrapper(agentHandler.DeleteMCP))
+			agents.GET("/:uuid/mcp/tools", router.Wrapper(agentHandler.DiscoverMCPTools))
 		}
 
 		// 道人本地记忆(UUID 对外标识;kind 筛选 + active 状态筛选)

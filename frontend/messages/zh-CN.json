@@ -7,6 +7,19 @@
     "failed": "无法加载或更新技能。",
     "remove": "移除 {name}"
   },
+  "agentMCP": {
+    "title": "MCP 连接器",
+    "description": "连接 Streamable HTTP MCP 服务，选择此道人可以使用的工具。",
+    "endpoint": "服务地址",
+    "token": "Bearer Token（可选）",
+    "tokenSaved": "凭证已保存",
+    "tools": "允许使用的工具",
+    "connect": "连接并获取工具",
+    "save": "保存工具权限",
+    "saving": "连接中…",
+    "disconnect": "断开连接",
+    "failed": "无法加载 MCP 连接器。"
+  },
   "metadata": {
     "title": "炼丹炉 · Skill-Persona Alchemy",
     "description": "以火为引，以药为基 —— 语言模式金丹与道人 Agent 的炼制之所"
