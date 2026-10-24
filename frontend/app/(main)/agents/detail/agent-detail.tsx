@@ -47,6 +47,7 @@ import { clearPendingOperation, listPendingOperations, recoverOperation } from '
 import { pillItemDetailHref } from '@/lib/entity-detail-route'
 import { AgentPillComposer } from '@/components/agent-pill-composer'
 import { AgentSkillsPanel } from '@/components/agents/agent-skills-panel'
+import { AgentMCPPanel } from '@/components/agents/agent-mcp-panel'
 import { ConsumeInventoryPillModal } from '@/components/agents/consume-inventory-pill-modal'
 import { ActionFeedback } from '@/components/interaction/action-feedback'
 import { EntityAvatar } from '@/components/avatar/entity-avatar'
@@ -954,6 +955,7 @@ export default function AgentDetailPage({ agentId }: AgentDetailPageProps) {
         </Link>
 
         {isDesktop() && <AgentSkillsPanel key={agent.id} agentId={agent.id} />}
+        {isDesktop() && <AgentMCPPanel key={`mcp-${agent.id}`} agentId={agent.id} />}
         {/* 道人信息头部 */}
         <div className="dao-card mb-6 p-5 md:p-6">
           <div className="flex flex-col gap-4 md:flex-row md:items-start">

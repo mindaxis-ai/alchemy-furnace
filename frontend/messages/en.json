@@ -7,6 +7,19 @@
     "failed": "Could not load or update skills.",
     "remove": "Remove {name}"
   },
+  "agentMCP": {
+    "title": "MCP connector",
+    "description": "Connect a Streamable HTTP MCP server and choose which tools this agent can use.",
+    "endpoint": "Server URL",
+    "token": "Bearer token (optional)",
+    "tokenSaved": "Token saved",
+    "tools": "Allowed tools",
+    "connect": "Connect and discover tools",
+    "save": "Save tool permissions",
+    "saving": "Connecting…",
+    "disconnect": "Disconnect",
+    "failed": "Could not load the MCP connector."
+  },
   "metadata": {
     "title": "Alchemy Furnace · Skill-Persona Alchemy",
     "description": "Fire as the spark, herbs as the base — a forge for language-mode golden pills and Daoist agents"

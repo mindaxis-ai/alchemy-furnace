@@ -10,6 +10,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/alchemy-furnace/server/internal/agentmcp"
 	"github.com/alchemy-furnace/server/internal/agentskill"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -56,7 +57,8 @@ type DaoAgent struct {
 	MemoryEnabled bool               `json:"memory_enabled" gorm:"not null;default:true;comment:是否启用本地记忆(检索/蒸馏)"`
 	Skills        []agentskill.Skill `json:"-" gorm:"type:text;serializer:json"`
 	// EffectsRevision 能力编排版本：服用/移除/调权重顺序时同事务加一，用于缓存并发保护
-	EffectsRevision int `json:"-" gorm:"not null;default:0;comment:能力编排版本(单调递增)"`
+	EffectsRevision int              `json:"-" gorm:"not null;default:0;comment:能力编排版本(单调递增)"`
+	MCP             *agentmcp.Config `json:"-" gorm:"type:text;serializer:json;column:mcp_config"`
 
 	// 关联关系：一个道人服用多个金丹
 	AgentPills []AgentPill `json:"agent_pills,omitempty" gorm:"foreignKey:AgentID;references:DaoAgentID;constraint:OnDelete:CASCADE;"`
