@@ -37,6 +37,14 @@ type ConversationCommand struct {
 	Content     string    // 用户消息原文;Retry=true 时须与最近一条用户消息一致
 	Retry       bool      // 重试:复用最近同内容用户消息,不重复落库
 	DebugPrompt bool      // 显式开启模型输入调试(prompt_debug 事件)
+	MCPApproval string
+}
+
+type MCPProposal struct {
+	ID            string `json:"id"`
+	Endpoint      string `json:"endpoint"`
+	Tool          string `json:"tool"`
+	ArgumentsJSON string `json:"arguments_json"`
 }
 
 // PromptDebugPayload 是仅在用户显式开启调试时通过 SSE 返回的实际模型输入。
@@ -65,6 +73,7 @@ func NewPromptDebugPayload(agentID, agentName, modelName string, messages []map[
 // Chat 对话域业务逻辑接口(会话/消息/SSE 流式对话)
 // 对外以 UUID 文本标识会话/道人;主键统一 uuid 文本。SSE 入口按 session UUID 解析
 type Chat interface {
+	ProposeMCP(ctx context.Context, sessionUID uuid.UUID, draft string) (*MCPProposal, errors.Error)
 	PolishDraft(ctx context.Context, sessionUID uuid.UUID, content string) (string, errors.Error)
 
 	// GetReadiness 汇总可发起正式对话的道人就绪状态;仅道人列表读取失败才返回错误

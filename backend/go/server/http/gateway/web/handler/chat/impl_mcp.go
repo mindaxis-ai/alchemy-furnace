@@ -1,0 +1,28 @@
+package chat
+
+import (
+	"net/http"
+
+	"github.com/alchemy-furnace/server/server/http/request"
+	"github.com/alchemy-furnace/server/server/http/response"
+	"github.com/gin-gonic/gin"
+)
+
+func (cls *Chat) ProposeMCP(c *gin.Context) (response.Code, any, error) {
+	uid, err := parseUUID(c)
+	if err != nil {
+		return response.InvalidParams, nil, err
+	}
+	var body struct {
+		Content string `json:"content"`
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 384<<10)
+	if err := request.ShouldBindJSON(c, &body); err != nil {
+		return response.InvalidParams, nil, err
+	}
+	proposal, proposeErr := cls.chat.ProposeMCP(c.Request.Context(), uid, body.Content)
+	if proposeErr != nil {
+		return 0, nil, proposeErr
+	}
+	return response.Ok, gin.H{"proposal": proposal}, nil
+}

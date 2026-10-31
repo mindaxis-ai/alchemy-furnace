@@ -48,14 +48,17 @@ async def chat_completion(request: ChatCompletionRequest) -> BaseResponse:
             for msg in request.messages
         ]
 
-        result = await chat_service.chat_completion_async(
-            messages=messages,
-            model=request.model or None,
-            temperature=request.temperature,
-            max_tokens=request.max_tokens,
-            api_key=request.api_key,
-            base_url=request.base_url,
-        )
+        if request.provider_type.lower() == "ollama":
+            result = await ollama_completion(request, messages)
+        else:
+            result = await chat_service.chat_completion_async(
+                messages=messages,
+                model=request.model or None,
+                temperature=request.temperature,
+                max_tokens=request.max_tokens,
+                api_key=request.api_key,
+                base_url=request.base_url,
+            )
 
         return BaseResponse(
             code=0,
@@ -87,3 +90,26 @@ async def chat_completion(request: ChatCompletionRequest) -> BaseResponse:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="对话生成失败，请稍后重试",
         )
+
+
+async def ollama_completion(request: ChatCompletionRequest, messages: list[dict[str, str]]) -> dict:
+    # Ollama's native endpoint is also used by the conversation graph.
+    from langchain_core.messages import convert_to_messages
+    from app.orchestration.contracts import ModelCredential, ModelRef
+    from app.orchestration.model_gateway import ModelGateway
+
+    model = ModelGateway().create(
+        ModelRef(provider_type="ollama", name=request.model),
+        ModelCredential(base_url=request.base_url),
+    )
+    try:
+        reply = await model.ainvoke(
+            convert_to_messages(messages),
+            num_predict=request.max_tokens,
+            temperature=request.temperature,
+        )
+    except Exception:
+        raise RuntimeError("本地模型调用失败，请检查 Ollama 服务") from None
+    if not isinstance(reply.content, str) or not reply.content.strip():
+        raise RuntimeError("模型未返回有效回答")
+    return {"content": reply.content, "model": request.model, "usage": {}}

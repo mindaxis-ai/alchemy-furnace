@@ -27,9 +27,10 @@ type Request struct {
 
 // UserTurn 本轮用户输入(镜像 UserTurnSnapshot)。
 type UserTurn struct {
-	MessageID string   `json:"message_id"`
-	Text      string   `json:"text"`
-	Mentions  []string `json:"mentioned_agent_ids,omitempty"`
+	MessageID  string   `json:"message_id"`
+	Text       string   `json:"text"`
+	Mentions   []string `json:"mentioned_agent_ids,omitempty"`
+	ToolResult string   `json:"tool_result,omitempty"`
 }
 
 // Message 历史消息(镜像 MessageSnapshot)。

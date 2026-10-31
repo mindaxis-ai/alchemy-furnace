@@ -136,6 +136,9 @@ func Register(r *gin.Engine, isDesktop bool, guards ...gin.HandlerFunc) error {
 		chatGroup.GET("/sessions/:uuid", router.Wrapper(chatHandler.GetSession))
 		chatGroup.GET("/sessions/:uuid/messages", router.WrapperPage(chatHandler.GetMessages))
 		chatGroup.POST("/sessions/:uuid/polish", router.Wrapper(chatHandler.PolishDraft))
+		if isDesktop {
+			chatGroup.POST("/sessions/:uuid/mcp-proposal", router.Wrapper(chatHandler.ProposeMCP))
+		}
 		chatGroup.PUT("/sessions/:uuid", router.Wrapper(chatHandler.UpdateSession))
 		chatGroup.DELETE("/sessions/:uuid", router.Wrapper(chatHandler.DeleteSession))
 		chatGroup.POST("/sessions/:uuid/members", router.Wrapper(chatHandler.AddMembers))

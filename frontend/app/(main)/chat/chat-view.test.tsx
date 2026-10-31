@@ -46,6 +46,8 @@ const testDoubles = vi.hoisted(() => ({
   editAgent: vi.fn(),
   agentDispatch: vi.fn(),
   getChatReadiness: vi.fn(),
+  polishChatDraft: vi.fn(),
+  proposeChatMCP: vi.fn(),
   listEffects: vi.fn(),
   chatState: {
     sessions: [] as ChatSession[],
@@ -131,6 +133,8 @@ vi.mock('@/services/chatService', async (importOriginal) => {
   return {
     ...actual,
     getChatReadiness: testDoubles.getChatReadiness,
+    polishChatDraft: testDoubles.polishChatDraft,
+    proposeChatMCP: testDoubles.proposeChatMCP,
   }
 })
 
@@ -675,6 +679,46 @@ describe('chat launch surfaces', () => {
 
     expect(testDoubles.deleteSession).toHaveBeenCalledWith(current.id)
     expect(testDoubles.push).toHaveBeenCalledWith('/chat')
+  })
+
+  it('preserves edits made while a polish result is pending', async () => {
+    const user = userEvent.setup()
+    testDoubles.chatState.sessions = [singleSession]
+    testDoubles.chatState.currentSession = singleSession
+    const pending = deferred<{ content: string }>()
+    testDoubles.polishChatDraft.mockReturnValueOnce(pending.promise)
+    render(<ChatView sessionId={singleSession.id} />)
+
+    const input = screen.getByRole('textbox', { name: 'input.messageLabel' })
+    await user.type(input, 'draft')
+    await user.click(screen.getByRole('button', { name: 'input.polish' }))
+    await user.type(input, ' edit')
+    await act(async () => pending.resolve({ content: 'polished' }))
+
+    expect(input).toHaveValue('draft edit')
+    expect(testDoubles.streamMessage).not.toHaveBeenCalled()
+  })
+
+  it('sends an MCP approval only after reviewing and confirming the proposal', async () => {
+    const user = userEvent.setup()
+    const session = { ...singleSession, mcp_enabled: true }
+    testDoubles.chatState.sessions = [session]
+    testDoubles.chatState.currentSession = session
+    testDoubles.proposeChatMCP.mockResolvedValueOnce({
+      proposal: { id: 'approval-1', tool: 'lookup', endpoint: 'https://example.com/mcp', arguments_json: '{"term": "rain"}' },
+    })
+    render(<ChatView sessionId={session.id} />)
+
+    await user.type(screen.getByRole('textbox', { name: 'input.messageLabel' }), 'look up rain')
+    await user.click(screen.getByRole('button', { name: 'input.mcpUse' }))
+    const confirm = await screen.findByRole('button', { name: 'input.mcpApprove' })
+    expect(screen.getByText(/"term": "rain"/)).toBeInTheDocument()
+    expect(testDoubles.streamMessage).not.toHaveBeenCalled()
+
+    await user.click(confirm)
+    expect(testDoubles.streamMessage).toHaveBeenCalledWith(session.id, 'look up rain', expect.objectContaining({
+      mcpApproval: 'approval-1',
+    }))
   })
 
   it('selects the group tab by default when the current session is a group', () => {

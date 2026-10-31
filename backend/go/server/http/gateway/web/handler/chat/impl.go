@@ -38,6 +38,7 @@ type SessionResponse struct {
 	AgentName   string            `json:"agent_name,omitempty"`
 	AgentAvatar string            `json:"agent_avatar,omitempty"`
 	AgentStatus string            `json:"agent_status,omitempty"`
+	MCPEnabled bool                `json:"mcp_enabled,omitempty"`
 	Title       string            `json:"title"`
 	Avatar      string            `json:"avatar,omitempty"`
 	Members     []*MemberResponse `json:"members,omitempty"`
@@ -85,6 +86,7 @@ func toSessionResponse(s *model.ChatSession) *SessionResponse {
 		response.AgentName = s.Agent.Name
 		response.AgentAvatar = s.Agent.Avatar
 		response.AgentStatus = s.Agent.Status
+		response.MCPEnabled = s.Agent.MCP != nil && len(s.Agent.MCP.AllowedTools) > 0
 	}
 	if len(s.Members) > 0 {
 		members := make([]*model.SessionMember, 0, len(s.Members))

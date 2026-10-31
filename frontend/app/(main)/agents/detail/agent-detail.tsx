@@ -954,8 +954,6 @@ export default function AgentDetailPage({ agentId }: AgentDetailPageProps) {
           {t('backToList')}
         </Link>
 
-        {isDesktop() && <AgentSkillsPanel key={agent.id} agentId={agent.id} />}
-        {isDesktop() && <AgentMCPPanel key={`mcp-${agent.id}`} agentId={agent.id} />}
         {/* 道人信息头部 */}
         <div className="dao-card mb-6 p-5 md:p-6">
           <div className="flex flex-col gap-4 md:flex-row md:items-start">
@@ -1130,6 +1128,8 @@ export default function AgentDetailPage({ agentId }: AgentDetailPageProps) {
           </div>
         </div>
 
+        {isDesktop() && <AgentSkillsPanel key={agent.id} agentId={agent.id} />}
+        {isDesktop() && <AgentMCPPanel key={`mcp-${agent.id}`} agentId={agent.id} />}
         {/* 语言模式缓存状态 */}
         {languagePattern && (
           <div className="dao-card mb-6 p-4">

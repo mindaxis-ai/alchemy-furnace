@@ -23,6 +23,7 @@ type sseChatRequest struct {
 	Content     string `json:"content"`      // 用户问题
 	Retry       bool   `json:"retry"`        // 重试既有用户消息，不重复落库
 	DebugPrompt bool   `json:"debug_prompt"` // 返回本次实际模型输入；默认关闭
+	MCPApproval string `json:"mcp_approval"`
 }
 
 // SSEChat 标准 SSE 流式对话(RAW handler,不经 Wrapper,自行写出标准 SSE 事件)
@@ -80,6 +81,10 @@ func (cls *Chat) SSEChat(c *gin.Context) {
 	}
 	// 群聊 Type=group 走专门通道(编排器驱动,带心跳保活)
 	if session.Type == model.SessionTypeGroup {
+		if body.MCPApproval != "" {
+			sseWriteEvent(w, flusher, "error", ssePayload{Content: "MCP 工具调用仅支持单聊", Terminal: true, Recovery: preflightRecovery})
+			return
+		}
 		cls.runGroupSSE(c, sessionUID, content, body.Retry, body.DebugPrompt)
 		return
 	}
@@ -90,7 +95,9 @@ func (cls *Chat) SSEChat(c *gin.Context) {
 	}
 	// LangGraph 权威编排(Task 15 起唯一路径):handler 只做传输适配,
 	// 校验、编排、持久化、事件语义全权委托服务层 RunConversation。
-	cls.runLangGraphSSE(c, sessionUID, content, body.Retry, body.DebugPrompt)
+	cls.runLangGraphSSE(c, service.ConversationCommand{
+		SessionUID: sessionUID, Content: content, Retry: body.Retry, DebugPrompt: body.DebugPrompt, MCPApproval: body.MCPApproval,
+	})
 }
 
 func sseErrorPayload(err ierr.Error, sessionLookup bool, recovery chatservice.StreamRecoveryMode) ssePayload {
@@ -111,7 +118,7 @@ func sseErrorPayload(err ierr.Error, sessionLookup bool, recovery chatservice.St
 
 // runLangGraphSSE LangGraph 单聊路径:handler 只做传输适配(头/心跳承载/事件写回),
 // 校验、编排、持久化、事件语义全权委托服务层 RunConversation。
-func (cls *Chat) runLangGraphSSE(c *gin.Context, sessionUID uuid.UUID, content string, retry bool, debugPrompt bool) {
+func (cls *Chat) runLangGraphSSE(c *gin.Context, cmd service.ConversationCommand) {
 	flusher, ok := c.Writer.(http.Flusher)
 	if !ok {
 		response.InternalError(c, "当前服务不支持流式响应")
@@ -138,12 +145,7 @@ func (cls *Chat) runLangGraphSSE(c *gin.Context, sessionUID uuid.UUID, content s
 		}
 	}()
 
-	cls.chat.RunConversation(ctx, service.ConversationCommand{
-		SessionUID:  sessionUID,
-		Content:     content,
-		Retry:       retry,
-		DebugPrompt: debugPrompt,
-	}, sw.event)
+	cls.chat.RunConversation(ctx, cmd, sw.event)
 }
 
 // ResumeRunSSE 续跑 run 的 RAW SSE 端点(Task 14;设计 §10/§11):
