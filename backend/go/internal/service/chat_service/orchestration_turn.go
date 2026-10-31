@@ -96,6 +96,22 @@ func (s *Chat) runSingleConversation(ctx context.Context, session *model.ChatSes
 	}
 
 	st := &langGraphTurnState{svc: s, ctx: ctx, session: session, run: run, emit: runEmit}
+	if cmd.MCPApproval != "" {
+		result, err := s.callApprovedMCP(ctx, session, cmd)
+		if ctx.Err() != nil {
+			s.finishLangGraphTurn(ctx, run, cmd, st, ctx.Err(), runEmit)
+			return
+		}
+		if err != nil {
+			s.settleRun(ctx, run, model.ChatRunStatusFailed)
+			runEmit("error", ConversationEventPayload{
+				Content:   "MCP 调用未能返回结果，请检查服务或重新确认工具。重试消息不会再次调用工具。",
+				ErrorCode: "service.chat.mcp_call_failed", Terminal: true, Recovery: StreamRecoveryPersistedRetry,
+			})
+			return
+		}
+		req.UserTurn.ToolResult = result
+	}
 	streamErr := orchestration.NewClient(s.engineBaseURL).Stream(ctx, req, st.consume)
 	s.finishLangGraphTurn(ctx, run, cmd, st, streamErr, runEmit)
 }

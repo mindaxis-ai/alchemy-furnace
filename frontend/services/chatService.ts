@@ -40,6 +40,17 @@ export function polishChatDraft(sessionId: string, content: string): Promise<{ c
   return post(`/chat/sessions/${encodeURIComponent(sessionId)}/polish`, { content })
 }
 
+export interface MCPProposal {
+  id: string
+  endpoint: string
+  tool: string
+  arguments_json: string
+}
+
+export function proposeChatMCP(sessionId: string, content: string): Promise<{ proposal: MCPProposal | null }> {
+  return post(`/chat/sessions/${encodeURIComponent(sessionId)}/mcp-proposal`, { content })
+}
+
 /**
  * 创建会话
  */
@@ -119,6 +130,7 @@ export interface StreamErrorInfo extends Partial<StreamSpeakerInfo> {
 }
 
 export interface StreamOptions {
+  mcpApproval?: string
   /** 重试最近一次同内容用户消息；服务端不得重复保存用户行。 */
   retry?: boolean
   /** 请求服务端返回本轮实际发送给模型的 Prompt；默认关闭。 */
@@ -312,6 +324,7 @@ export async function streamChatMessage(
       content,
       ...(options.retry ? { retry: true } : {}),
       ...(options.debugPrompt ? { debug_prompt: true } : {}),
+      ...(options.mcpApproval ? { mcp_approval: options.mcpApproval } : {}),
     }),
   }), handlers)
 }

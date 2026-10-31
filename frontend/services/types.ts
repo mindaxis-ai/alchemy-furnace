@@ -327,6 +327,7 @@ export interface GroupMember {
 
 export interface ChatSession {
   id: string
+  mcp_enabled?: boolean
   /** 会话类型: single 1v1 / group 多道人群 */
   type?: 'single' | 'group'
   /** single: 所属道人 UUID;group 留空 */

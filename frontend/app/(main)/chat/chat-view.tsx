@@ -50,7 +50,7 @@ import { ActionFeedback } from '@/components/interaction/action-feedback'
 import { useChatLaunchFlow, type LaunchState } from '@/hooks/use-chat-launch-flow'
 import { chatSessionHref } from '@/lib/chat-route'
 import { validateAvatarField } from '@/lib/avatar-validation'
-import { getChatReadiness, polishChatDraft } from '@/services/chatService'
+import { getChatReadiness, polishChatDraft, proposeChatMCP, type MCPProposal } from '@/services/chatService'
 import type { Agent, ChatReadiness } from '@/services/types'
 
 type ChatMode = 'single' | 'group'
@@ -192,14 +192,17 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
   }, [currentSessionId])
 
   /** 发送消息 */
-  const handleSend = async () => {
+  const handleSend = async (mcpApproval?: string) => {
     if (!input.trim() || !currentSession || chatState.streaming || readOnlyReason) return
     const content = input.trim()
     setInput('')
     // 发送时启用粘底(用户刚发了消息,理应看到 AI 回复)
     stickyToBottomRef.current = true
     setShowJumpToBottom(false)
-    await streamMessage(currentSession.id, content, { interruptedText: t('stream.interrupted') })
+    await streamMessage(currentSession.id, content, {
+      interruptedText: t('stream.interrupted'),
+      ...(mcpApproval ? { mcpApproval } : {}),
+    })
   }
 
   const retryMessage = async (messageIndex: number) => {
@@ -232,8 +235,8 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
   }
 
   /** 防止 IME 中文输入中按 Enter 误触发送 */
-  const handleSendOnce = () => {
-    handleSend()
+  const handleSendOnce = (mcpApproval?: string) => {
+    void handleSend(mcpApproval)
   }
 
   const handleSelectSession = (id: string) => {
@@ -707,6 +710,7 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
         <ChatInput
           key={currentSession.id}
           sessionId={currentSession.id}
+          mcpEnabled={currentSession.type !== 'group' && Boolean(currentSession.mcp_enabled)}
           value={input}
           onChange={setInput}
           onSend={handleSendOnce}
@@ -1174,6 +1178,7 @@ function AgentSelectModal({
 
 function ChatInput({
   sessionId,
+  mcpEnabled,
   value,
   onChange,
   onSend,
@@ -1185,9 +1190,10 @@ function ChatInput({
   disabledReason,
 }: {
   sessionId: string
+  mcpEnabled: boolean
   value: string
   onChange: (v: string) => void
-  onSend: () => void
+  onSend: (mcpApproval?: string) => void
   streaming: boolean
   onStop: () => void
   isGroup: boolean
@@ -1197,44 +1203,72 @@ function ChatInput({
 }) {
   const t = useTranslations('chatView')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const activePolish = useRef<symbol | null>(null)
+  const draftOperation = useRef<symbol | null>(null)
   const [polishing, setPolishing] = useState(false)
   const [polishFailed, setPolishFailed] = useState(false)
+  const [proposing, setProposing] = useState(false)
+  const [proposal, setProposal] = useState<MCPProposal | null>(null)
+  const [mcpStatus, setMCPStatus] = useState<'failed' | 'none' | null>(null)
   useEffect(() => () => {
-    activePolish.current = null
+    draftOperation.current = null
   }, [])
 
-  const invalidatePolish = () => {
-    activePolish.current = null
+  const invalidateDraftActions = () => {
+    draftOperation.current = null
     setPolishing(false)
     setPolishFailed(false)
+    setProposing(false)
+    setProposal(null)
+    setMCPStatus(null)
   }
 
   const polish = async () => {
-    if (activePolish.current || disabled || streaming || !value.trim()) return
+    if (draftOperation.current || disabled || streaming || !value.trim()) return
+    invalidateDraftActions()
     const token = Symbol()
-    activePolish.current = token
+    draftOperation.current = token
     setPolishing(true)
     setPolishFailed(false)
     try {
       const result = await polishChatDraft(sessionId, value)
-      if (activePolish.current === token) {
+      if (draftOperation.current === token) {
         onChange(result.content)
         setMention(null)
         setPopPos(null)
       }
     } catch {
-      if (activePolish.current === token) setPolishFailed(true)
+      if (draftOperation.current === token) setPolishFailed(true)
     } finally {
-      if (activePolish.current === token) {
-        activePolish.current = null
+      if (draftOperation.current === token) {
+        draftOperation.current = null
         setPolishing(false)
       }
     }
   }
 
+  const prepareMCP = async () => {
+    if (draftOperation.current || !mcpEnabled || disabled || streaming || !value.trim()) return
+    invalidateDraftActions()
+    const token = Symbol()
+    draftOperation.current = token
+    setProposing(true)
+    try {
+      const result = await proposeChatMCP(sessionId, value.trim())
+      if (draftOperation.current !== token) return
+      setProposal(result.proposal)
+      if (!result.proposal) setMCPStatus('none')
+    } catch {
+      if (draftOperation.current === token) setMCPStatus('failed')
+    } finally {
+      if (draftOperation.current === token) {
+        draftOperation.current = null
+        setProposing(false)
+      }
+    }
+  }
+
   const send = () => {
-    invalidatePolish()
+    invalidateDraftActions()
     onSend()
   }
   useEffect(() => {
@@ -1303,7 +1337,7 @@ function ChatInput({
     const after = value.slice(textareaRef.current?.selectionStart || mention.start + 1 + mention.query.length)
     const inserted = `@${name} `
     const next = before + inserted + after
-    invalidatePolish()
+    invalidateDraftActions()
     onChange(next)
     setMention(null)
     setPopPos(null)
@@ -1359,7 +1393,7 @@ function ChatInput({
             ref={textareaRef}
             value={value}
             onChange={e => {
-              invalidatePolish()
+              invalidateDraftActions()
               onChange(e.target.value)
               updateMention(e.target.value, e.target.selectionStart || 0)
             }}
@@ -1385,12 +1419,37 @@ function ChatInput({
             />
           )}
         </div>
+        {proposal && (
+          <section className="mt-2 space-y-2 rounded-lg border border-input p-3 text-sm" aria-label={t('input.mcpReview')}>
+            <p className="font-medium">{t('input.mcpReview')}</p>
+            <p className="break-all">{proposal.tool} · {proposal.endpoint}</p>
+            <pre dir="ltr" className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2">
+              {proposal.arguments_json}
+            </pre>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="dao-btn-primary" disabled={disabled || streaming || !mcpEnabled}
+                onClick={() => {
+                  invalidateDraftActions()
+                  onSend(proposal.id)
+                }}>{t('input.mcpApprove')}</button>
+              <button type="button" className="dao-btn-ghost" onClick={() => setProposal(null)}>{t('input.mcpCancel')}</button>
+            </div>
+          </section>
+        )}
         <div className="mt-2 flex items-center justify-end gap-2">
           {polishFailed && <span role="alert" className="text-xs text-destructive">{t('input.polishFailed')}</span>}
+          {mcpStatus && <span role="status" className="text-xs text-muted-foreground">{t(mcpStatus === 'failed' ? 'input.mcpFailed' : 'input.mcpNone')}</span>}
+          {mcpEnabled && (
+            <button type="button" onClick={() => void prepareMCP()}
+              disabled={disabled || streaming || polishing || proposing || !value.trim()}
+              className="h-8 rounded-full px-3 text-sm hover:bg-accent disabled:opacity-40">
+              {t(proposing ? 'input.mcpPreparing' : 'input.mcpUse')}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void polish()}
-            disabled={disabled || streaming || polishing || !value.trim()}
+            disabled={disabled || streaming || polishing || proposing || !value.trim()}
             className="h-8 rounded-full px-3 text-sm text-foreground transition-colors hover:bg-accent disabled:opacity-40"
           >
             {t(polishing ? 'input.polishing' : 'input.polish')}

@@ -97,6 +97,7 @@ class UserTurnSnapshot(BaseModel):
     message_id: str
     text: str
     mentioned_agent_ids: list[str] = []
+    tool_result: str = ""
 
 
 class MessageSnapshot(BaseModel):

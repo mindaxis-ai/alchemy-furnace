@@ -182,6 +182,7 @@ class ChatCompletionRequest(BaseModel):
     """
     messages: List[ChatMessage] = Field(..., min_length=1, description="消息历史")
     model: str = Field(default="", description="LLM模型")
+    provider_type: str = ""
     api_key: Optional[str] = Field(default=None, description="按请求覆盖的 API 密钥（缺省回退环境变量）")
     base_url: Optional[str] = Field(default=None, description="按请求覆盖的 OpenAI 兼容接口地址")
     temperature: float = Field(default=0.7, ge=0.0, le=2.0, description="温度参数")

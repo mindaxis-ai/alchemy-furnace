@@ -35,6 +35,7 @@ type Chat struct {
 	pattern       service.LanguagePatternProvider
 	creds         credential.Resolver
 	engineBaseURL engineendpoint.Provider
+	mcpApprovals  mcpApprovals
 	Memory        service.Memory // P3:可空,空=不启用本地记忆(检索/蒸馏)
 }
 
@@ -331,6 +332,9 @@ func (s *Chat) callChatCompletion(ctx context.Context, messages []map[string]str
 	}
 	reqBody := map[string]interface{}{"messages": messages, "model": modelName}
 	if creds != nil {
+		if creds.ProviderType != "" {
+			reqBody["provider_type"] = creds.ProviderType
+		}
 		if creds.BaseURL != "" {
 			reqBody["base_url"] = creds.BaseURL
 		}

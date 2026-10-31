@@ -11,8 +11,9 @@ import (
 )
 
 func draftPolishMessages(content string) []map[string]string {
+	// 系统提示词统一使用英文，润色结果沿用草稿的原语言，不做翻译。
 	return []map[string]string{
-		{"role": "system", "content": "请将用户的提问整理成清晰、简洁、可直接发送的问题或请求。保留原意、事实、要求和约束。不要回答问题或添加信息。使用原文语言，只输出整理后的文本。"},
+		{"role": "system", "content": "Rewrite the user's draft as a clear, concise question or request that is ready to send. Preserve the original intent, facts, requirements, and constraints. Do not answer the question or add information. Write in the same language as the original draft. Do not translate it. Output only the rewritten text."},
 		{"role": "user", "content": content},
 	}
 }

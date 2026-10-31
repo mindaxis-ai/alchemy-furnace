@@ -2,6 +2,7 @@ package agentmcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -94,4 +95,39 @@ func Discover(ctx context.Context, endpoint, token string) ([]Tool, error) {
 		tools = append(tools, Tool{page.Name, page.Description, page.InputSchema})
 	}
 	return tools, nil
+}
+
+func Call(ctx context.Context, endpoint, token, name string, args map[string]any) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	session, err := connect(ctx, endpoint, token)
+	if err != nil {
+		return "", err
+	}
+	defer session.Close()
+	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		return "", err
+	}
+	if result == nil || result.IsError || result.NeedsInput() {
+		return "", errors.New("MCP tool failed or requested additional input")
+	}
+	var lines []string
+	for _, item := range result.Content {
+		if item, ok := item.(*mcp.TextContent); ok {
+			lines = append(lines, item.Text)
+		}
+	}
+	output := strings.Join(lines, "\n")
+	if result.StructuredContent != nil {
+		data, err := json.Marshal(result.StructuredContent)
+		if err != nil {
+			return "", err
+		}
+		output = string(data)
+	}
+	if strings.TrimSpace(output) == "" || len(output) > 32<<10 {
+		return "", errors.New("MCP tool response must contain at most 32 KiB of text")
+	}
+	return output, nil
 }
