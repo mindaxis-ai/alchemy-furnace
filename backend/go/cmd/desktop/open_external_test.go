@@ -11,7 +11,7 @@ func TestValidateExternalURL(t *testing.T) {
 		raw     string
 		wantErr bool
 	}{
-		{name: "github https", raw: "https://github.com/yusanwen-code/alchemy-furnace"},
+		{name: "github https", raw: "https://github.com/mindaxis-ai/alchemy-furnace"},
 		{name: "普通 http", raw: "http://example.com/page?q=1"},
 		{name: "端口与路径", raw: "https://example.com:8443/path"},
 		{name: "空链接", raw: "", wantErr: true},

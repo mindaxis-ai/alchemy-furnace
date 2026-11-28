@@ -2,7 +2,7 @@
 
 > 让 Agent 不止会回答，也像一个正在与你共同生活的人。
 
-[English](README.md) · [GitHub](https://github.com/yusanwen-code/alchemy-furnace)
+[English](README.md) · [GitHub](https://github.com/mindaxis-ai/alchemy-furnace)
 
 ## 为什么是炼丹炉
 
@@ -70,7 +70,7 @@
 
 ## 开始使用
 
-从 [GitHub Releases](https://github.com/yusanwen-code/alchemy-furnace/releases) 下载适合你的桌面安装包：
+从 [GitHub Releases](https://github.com/mindaxis-ai/alchemy-furnace/releases) 下载适合你的桌面安装包：
 
 - macOS Apple Silicon（`darwin-arm64`）
 - macOS Intel（`darwin-amd64`）

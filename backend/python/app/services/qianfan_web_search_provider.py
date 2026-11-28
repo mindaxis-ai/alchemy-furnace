@@ -19,7 +19,7 @@ from app.services.research_provider import (
     ResearchReport,
 )
 
-USER_AGENT = "AlchemyFurnace/0.2 (+https://github.com/yusanwen-code/alchemy-furnace)"
+USER_AGENT = "AlchemyFurnace/0.2 (+https://github.com/mindaxis-ai/alchemy-furnace)"
 
 QIANFAN_HOSTS = frozenset({"qianfan.baidubce.com"})
 ENDPOINT_PATH = "/ai_search/web_search"
