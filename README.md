@@ -84,7 +84,7 @@ Alchemy Furnace is a **Wails desktop application**. It runs a Go gateway, Python
 
 ## Get started
 
-Download the desktop package for your platform from [GitHub Releases](https://github.com/yusanwen-code/alchemy-furnace/releases):
+Download the desktop package for your platform from [GitHub Releases](https://github.com/mindaxis-ai/alchemy-furnace/releases):
 
 - macOS Apple Silicon (`darwin-arm64`)
 - macOS Intel (`darwin-amd64`)

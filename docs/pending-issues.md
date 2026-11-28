@@ -377,13 +377,13 @@ interface UserTurnConstraints {
 
 **已解决。** 2026-08-29 三平台完整发布门禁全绿并通过远端复验。以下内容保留作为根因记录和回归参考。
 
-- **rc 系列验证**：`v0.1.1-rc.1` → `v0.1.1-rc.5`，rc.5 为公开 prerelease（https://github.com/yusanwen-code/alchemy-furnace/releases/tag/v0.1.1-rc.5），5 个二进制 + checksums.txt + release-manifest.json 全部到位。
+- **rc 系列验证**：`v0.1.1-rc.1` → `v0.1.1-rc.5`，rc.5 为公开 prerelease（https://github.com/mindaxis-ai/alchemy-furnace/releases/tag/v0.1.1-rc.5），5 个二进制 + checksums.txt + release-manifest.json 全部到位。
 - **关键修复提交**：
   - `5f43883` — wails ldflags 双 build 陷阱（`wails build build ...` 致 flags 静默失效，rc.3 版本字节缺失根因）+ `assert_version_embedded` 字节断言。
   - `659654b` — release job download-artifact 精确 pattern，防 `desktop-webui` 污染 dist（rc.4 白名单失败根因）。
   - `0dc3597` — prerelease 不能标 Latest（GitHub API 422，rc.5 教训），`--latest` 仅正式版使用。
   - `e864ae4` — `hdiutil create` 加自动重试（rc.4 darwin 打包 `Resource busy` 环境性 flaky 防御）。
-- **正式版**：`v0.1.1`（run 33242816410，2026-08-29，结论 success）已公开并标记 Latest，5 个二进制 + checksums + manifest 齐全：https://github.com/yusanwen-code/alchemy-furnace/releases/tag/v0.1.1
+- **正式版**：`v0.1.1`（run 33242816410，2026-08-29，结论 success）已公开并标记 Latest，5 个二进制 + checksums + manifest 齐全：https://github.com/mindaxis-ai/alchemy-furnace/releases/tag/v0.1.1
 - **回归防线**：`scripts/tests/runtime-common-test.sh` 33 用例覆盖版本字节断言与重试语义；workflow 全程 draft 门禁 + 远端复验后才公开。
 
 ### 已确认现象

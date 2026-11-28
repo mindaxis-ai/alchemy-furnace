@@ -18,7 +18,7 @@ from app.services.research_provider import (
     ResearchReport,
 )
 
-USER_AGENT = "AlchemyFurnace/0.2 (+https://github.com/yusanwen-code/alchemy-furnace)"
+USER_AGENT = "AlchemyFurnace/0.2 (+https://github.com/mindaxis-ai/alchemy-furnace)"
 
 WIKI_BASE_URL = "https://{lang}.wikipedia.org/w/api.php"
 MAX_EXCERPT_CHARACTERS = 4000

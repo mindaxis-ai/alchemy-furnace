@@ -25,7 +25,7 @@ MAX_BYTES = 120_000
 MIN_TEXT_CHARACTERS = 400
 MAX_EXCERPT_CHARACTERS = 4_000
 
-USER_AGENT = "AlchemyFurnace/0.2 (+https://github.com/yusanwen-code/alchemy-furnace)"
+USER_AGENT = "AlchemyFurnace/0.2 (+https://github.com/mindaxis-ai/alchemy-furnace)"
 
 
 @dataclass(frozen=True)

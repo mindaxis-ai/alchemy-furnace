@@ -43,7 +43,7 @@ QUERY_DIMENSIONS = (
 MAX_CANDIDATES = 8
 SEARCH_INTERVAL_SECONDS = 0.45
 
-USER_AGENT = "AlchemyFurnace/0.2 (+https://github.com/yusanwen-code/alchemy-furnace)"
+USER_AGENT = "AlchemyFurnace/0.2 (+https://github.com/mindaxis-ai/alchemy-furnace)"
 
 
 def normalize_duckduckgo_url(href: str) -> str:

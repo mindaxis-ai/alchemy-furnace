@@ -23,7 +23,7 @@ describe('openExternalUrl', () => {
     const fetchMock = vi.fn().mockResolvedValue(okResponse())
     vi.stubGlobal('fetch', fetchMock)
 
-    await openExternalUrl('https://github.com/yusanwen-code/alchemy-furnace')
+    await openExternalUrl('https://github.com/mindaxis-ai/alchemy-furnace')
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, options] = fetchMock.mock.calls[0]
@@ -31,7 +31,7 @@ describe('openExternalUrl', () => {
     expect(url).toBe('http://localhost:3000/api/v1/desktop/open-url')
     expect(options.method).toBe('POST')
     expect(JSON.parse(options.body)).toEqual({
-      url: 'https://github.com/yusanwen-code/alchemy-furnace',
+      url: 'https://github.com/mindaxis-ai/alchemy-furnace',
     })
   })
 
