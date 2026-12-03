@@ -47,6 +47,12 @@ type MCPProposal struct {
 	ArgumentsJSON string `json:"arguments_json"`
 }
 
+type MCPPlanStep struct {
+	Next      *MCPProposal `json:"next"`
+	Finish    string       `json:"finish"`
+	Completed int          `json:"completed"`
+}
+
 // PromptDebugPayload 是仅在用户显式开启调试时通过 SSE 返回的实际模型输入。
 // 凭证与 API 地址不属于模型消息，禁止加入该结构。
 type PromptDebugPayload struct {
@@ -73,6 +79,7 @@ func NewPromptDebugPayload(agentID, agentName, modelName string, messages []map[
 // Chat 对话域业务逻辑接口(会话/消息/SSE 流式对话)
 // 对外以 UUID 文本标识会话/道人;主键统一 uuid 文本。SSE 入口按 session UUID 解析
 type Chat interface {
+	AdvanceMCPPlan(ctx context.Context, sessionUID uuid.UUID, draft, approval string) (*MCPPlanStep, errors.Error)
 	ProposeMCP(ctx context.Context, sessionUID uuid.UUID, draft string) (*MCPProposal, errors.Error)
 	PolishDraft(ctx context.Context, sessionUID uuid.UUID, content string) (string, errors.Error)
 

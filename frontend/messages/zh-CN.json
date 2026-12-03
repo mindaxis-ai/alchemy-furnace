@@ -1,8 +1,52 @@
 {
+  "chatRuns": {
+    "title": "运行记录",
+    "failed": "无法加载运行记录。",
+    "status": {
+      "pending": "待运行", "running": "运行中", "completed": "已完成",
+      "failed": "失败", "interrupted": "已中断", "cancelled": "已取消"
+    }
+  },
+  "agentDocuments": {
+    "title": "本地文档",
+    "description": "此道人可从导入的文档检索相关片段，命中的片段会发送给已配置的模型。",
+    "import": "导入 Markdown 或纯文本文档",
+    "tooLarge": "请选择不大于 64 KiB 的文档。",
+    "failed": "无法加载或更新文档。",
+    "remove": "删除"
+  },
+  "agentSchedule": {
+    "title": "定时任务",
+    "description": "桌面应用运行时执行。MCP 工具调用需要先确认。",
+    "prompt": "任务指令",
+    "start": "开始时间",
+    "noSkill": "自动选择",
+    "daily": "每天重复",
+    "mcp": "请求 MCP 调用确认",
+    "add": "添加定时任务",
+    "cancel": "取消后续运行",
+    "result": "打开对话",
+    "review": "查看工具调用",
+    "approve": "确认并运行",
+    "skip": "不使用工具，直接运行",
+    "noProposal": "没有匹配的已授权工具。",
+    "failed": "无法加载定时任务。",
+    "status": {
+      "running": "执行中",
+      "completed": "已完成",
+      "failed": "失败",
+      "awaiting_approval": "等待确认",
+      "interrupted": "已中断",
+      "missed": "已错过"
+    }
+  },
   "agentSkills": {
     "title": "技能",
     "description": "为此道人启用可信的技能说明。导入的脚本不会执行。",
     "import": "导入 SKILL.md",
+    "installZip": "安装技能 ZIP",
+    "invoke": "聊天时以 /skill {name} 开头，后面接上你的请求。",
+    "mappedTools": "此技能可用的 MCP 工具",
     "tooLarge": "请选择不大于 32 KiB 的文件。",
     "failed": "无法加载或更新技能。",
     "remove": "移除 {name}"
@@ -728,6 +772,9 @@
     }
   },
   "chatMessage": {
+    "helpful": "有帮助",
+    "notHelpful": "没帮助",
+    "feedbackFailed": "无法保存反馈。",
     "empty": "发送消息开始论道",
     "emptyHint": "道人将以金丹化性后的性情为你作答",
     "retry": "重试",
@@ -1000,6 +1047,9 @@
       "mcpPreparing": "正在选择工具…",
       "mcpReview": "确认工具调用与将发送到 MCP 服务的数据",
       "mcpApprove": "确认调用并发送",
+      "mcpAdvancePlan": "确认并规划下一步",
+      "mcpFinishPlan": "根据结果回答",
+      "mcpPlanProgress": "已完成 {count} 步",
       "mcpCancel": "取消",
       "mcpFailed": "无法准备 MCP 工具调用。",
       "mcpNone": "没有可用于此草稿的已启用工具。",
@@ -1093,7 +1143,9 @@
   "update": {
     "latest": "已是最新版本",
     "found": "发现新版本",
-    "foundDesc": "v{latest} 已就绪,大小约 {size}",
+    "foundDesc": "{latest} 已就绪，大小约 {size}",
+    "verifying": "正在校验更新包",
+    "openFailed": "无法打开发布页面，请稍后重试。",
     "downloading": "下载中",
     "downloadingPct": "下载中 {pct}%",
     "restart": "即将重启完成更新",

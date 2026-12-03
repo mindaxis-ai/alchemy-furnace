@@ -47,15 +47,18 @@ func (ElixirPill) TableName() string {
 // 道人是 AI 对话代理，拥有基础性格，可服用多个金丹获得语言模式/人格特质
 type DaoAgent struct {
 	Base
-	DaoAgentID    string             `json:"-" gorm:"uniqueIndex;type:text;comment:业务主键(uuid.UUID.String())"`
-	Name          string             `json:"name" gorm:"size:100;not null;comment:道人名称"`
-	Avatar        string             `json:"avatar" gorm:"type:text;comment:头像 URL 或 data:image 数据 URI(≤1.5M 字符)"`
-	Personality   string             `json:"personality" gorm:"type:text;comment:基础性格描述/系统提示词"`
-	ModelName     string             `json:"model_name" gorm:"size:50;default:gpt-4o;comment:使用的LLM模型名称"`
-	Status        string             `json:"status" gorm:"size:20;default:active;comment:状态: active(活跃)/inactive(停用)"`
-	Proactivity   int                `json:"proactivity" gorm:"default:50;comment:主动性/表达欲(0-100,群聊发言欲)"`
-	MemoryEnabled bool               `json:"memory_enabled" gorm:"not null;default:true;comment:是否启用本地记忆(检索/蒸馏)"`
-	Skills        []agentskill.Skill `json:"-" gorm:"type:text;serializer:json"`
+	DaoAgentID          string              `json:"-" gorm:"uniqueIndex;type:text;comment:业务主键(uuid.UUID.String())"`
+	Name                string              `json:"name" gorm:"size:100;not null;comment:道人名称"`
+	Avatar              string              `json:"avatar" gorm:"type:text;comment:头像 URL 或 data:image 数据 URI(≤1.5M 字符)"`
+	Personality         string              `json:"personality" gorm:"type:text;comment:基础性格描述/系统提示词"`
+	ModelName           string              `json:"model_name" gorm:"size:50;default:gpt-4o;comment:使用的LLM模型名称"`
+	Status              string              `json:"status" gorm:"size:20;default:active;comment:状态: active(活跃)/inactive(停用)"`
+	Proactivity         int                 `json:"proactivity" gorm:"default:50;comment:主动性/表达欲(0-100,群聊发言欲)"`
+	MemoryEnabled       bool                `json:"memory_enabled" gorm:"not null;default:true;comment:是否启用本地记忆(检索/蒸馏)"`
+	Skills              []agentskill.Skill  `json:"-" gorm:"type:text;serializer:json"`
+	InstalledSkillNames []string            `json:"-" gorm:"type:text;serializer:json"`
+	SkillMCPTools       map[string][]string `json:"-" gorm:"type:text;serializer:json"`
+	DocumentsEnabled    bool                `json:"-" gorm:"not null;default:false"`
 	// EffectsRevision 能力编排版本：服用/移除/调权重顺序时同事务加一，用于缓存并发保护
 	EffectsRevision int              `json:"-" gorm:"not null;default:0;comment:能力编排版本(单调递增)"`
 	MCP             *agentmcp.Config `json:"-" gorm:"type:text;serializer:json;column:mcp_config"`
@@ -198,6 +201,7 @@ type ChatMessage struct {
 	Mentions      JSONMap `json:"mentions,omitempty" gorm:"serializer:json;comment:@提及:{\"agents\":[agent_uuid…],\"user\":bool}"`
 	RunID         *string `json:"run_id,omitempty" gorm:"type:text;index:idx_chat_run_reply,unique;comment:编排run标识文本(仅编排产物;NULL=普通消息不受唯一约束)"`
 	ReplyID       *string `json:"reply_id,omitempty" gorm:"size:64;index:idx_chat_run_reply,unique;comment:最终回复幂等键(与run_id组成复合唯一)"`
+	Feedback      int     `json:"feedback" gorm:"not null;default:0"`
 
 	// 关联关系
 	Session ChatSession `json:"session,omitempty" gorm:"foreignKey:SessionID;references:ChatSessionID;constraint:OnDelete:CASCADE;"`

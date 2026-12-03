@@ -48,6 +48,7 @@ const testDoubles = vi.hoisted(() => ({
   getChatReadiness: vi.fn(),
   polishChatDraft: vi.fn(),
   proposeChatMCP: vi.fn(),
+  advanceChatMCPPlan: vi.fn(),
   listEffects: vi.fn(),
   chatState: {
     sessions: [] as ChatSession[],
@@ -135,6 +136,7 @@ vi.mock('@/services/chatService', async (importOriginal) => {
     getChatReadiness: testDoubles.getChatReadiness,
     polishChatDraft: testDoubles.polishChatDraft,
     proposeChatMCP: testDoubles.proposeChatMCP,
+    advanceChatMCPPlan: testDoubles.advanceChatMCPPlan,
   }
 })
 
@@ -718,6 +720,34 @@ describe('chat launch surfaces', () => {
     await user.click(confirm)
     expect(testDoubles.streamMessage).toHaveBeenCalledWith(session.id, 'look up rain', expect.objectContaining({
       mcpApproval: 'approval-1',
+    }))
+  })
+
+  it('reviews each plan step before sending the final result ticket', async () => {
+    const user = userEvent.setup()
+    const session = { ...singleSession, mcp_enabled: true }
+    testDoubles.chatState.sessions = [session]
+    testDoubles.chatState.currentSession = session
+    const tool = (id: string, name: string) => ({ id, tool: name, endpoint: 'https://example.com/mcp', arguments_json: '{}' })
+    testDoubles.proposeChatMCP.mockResolvedValueOnce({ proposal: tool('one', 'lookup') })
+    testDoubles.advanceChatMCPPlan
+      .mockResolvedValueOnce({ next: tool('two', 'inspect'), finish: 'finish-one', completed: 1 })
+      .mockResolvedValueOnce({ next: null, finish: 'finish-two', completed: 2 })
+    render(<ChatView sessionId={session.id} />)
+
+    await user.type(screen.getByRole('textbox', { name: 'input.messageLabel' }), 'look up and inspect')
+    await user.click(screen.getByRole('button', { name: 'input.mcpUse' }))
+    expect(await screen.findByText(/lookup ·/)).toBeInTheDocument()
+    expect(testDoubles.advanceChatMCPPlan).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'input.mcpAdvancePlan' }))
+    expect(await screen.findByText(/inspect ·/)).toBeInTheDocument()
+    expect(testDoubles.advanceChatMCPPlan).toHaveBeenCalledTimes(1)
+    expect(testDoubles.streamMessage).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'input.mcpAdvancePlan' }))
+    expect(testDoubles.advanceChatMCPPlan).toHaveBeenLastCalledWith(session.id, 'look up and inspect', 'two')
+    await user.click(screen.getByRole('button', { name: 'input.mcpFinishPlan' }))
+    expect(testDoubles.streamMessage).toHaveBeenCalledWith(session.id, 'look up and inspect', expect.objectContaining({
+      mcpApproval: 'finish-two',
     }))
   })
 

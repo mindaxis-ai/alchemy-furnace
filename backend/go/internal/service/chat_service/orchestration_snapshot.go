@@ -15,7 +15,9 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/alchemy-furnace/server/internal/agentskill"
 	"github.com/alchemy-furnace/server/internal/behavior"
+	"github.com/alchemy-furnace/server/internal/dao"
 	"github.com/alchemy-furnace/server/internal/service/orchestration"
 	"github.com/alchemy-furnace/server/model"
 	"github.com/google/uuid"
@@ -102,16 +104,36 @@ func (s *Chat) BuildOrchestrationRequest(ctx context.Context, session *model.Cha
 			}
 		}
 		agentID := got.DaoAgentID
+		var excerpts []orchestration.DocumentExcerpt
+		if got.DocumentsEnabled {
+			var rows []model.AgentDocument
+			if err := dao.GetDB().WithContext(ctx).Where("agent_id = ?", agentID).Order("id").Limit(32).Find(&rows).Error; err != nil {
+				return req, fmt.Errorf("load agent documents: %w", err)
+			}
+			docs := make([]orchestration.DocumentExcerpt, 0, len(rows))
+			for _, row := range rows {
+				docs = append(docs, orchestration.DocumentExcerpt{Title: row.Title, Text: row.Text})
+			}
+			excerpts = orchestration.RetrieveDocuments(userMessage.Content, docs)
+		}
 		for _, skill := range got.Skills {
 			if skill.Enabled {
 				systemPrompt += "\n\n# Skill: " + skill.Name + "\n" + skill.Instructions
 			}
+		}
+		if name := agentskill.MatchSkill(userMessage.Content, got.InstalledSkillNames); name != "" {
+			var installed model.InstalledSkill
+			if err := dao.GetDB().WithContext(ctx).Where("name = ?", name).Take(&installed).Error; err != nil {
+				return req, fmt.Errorf("load enabled skill: %w", err)
+			}
+			systemPrompt += installed.Package.Prompt()
 		}
 		req.Agents = append(req.Agents, orchestration.Agent{
 			AgentID:          agentID,
 			Name:             got.Name,
 			SystemPrompt:     systemPrompt,
 			ExampleDialogues: examples,
+			Documents:        excerpts,
 			ModelRef: orchestration.ModelRef{
 				ProviderType: creds.ProviderType,
 				Name:         creds.Model,

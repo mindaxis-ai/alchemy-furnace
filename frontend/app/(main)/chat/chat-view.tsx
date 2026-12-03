@@ -50,7 +50,9 @@ import { ActionFeedback } from '@/components/interaction/action-feedback'
 import { useChatLaunchFlow, type LaunchState } from '@/hooks/use-chat-launch-flow'
 import { chatSessionHref } from '@/lib/chat-route'
 import { validateAvatarField } from '@/lib/avatar-validation'
-import { getChatReadiness, polishChatDraft, proposeChatMCP, type MCPProposal } from '@/services/chatService'
+import { advanceChatMCPPlan, getChatReadiness, polishChatDraft, proposeChatMCP, type MCPProposal } from '@/services/chatService'
+import { isDesktop } from '@/services/api'
+import { ChatRunSummaries } from '@/components/chat-run-summaries'
 import type { Agent, ChatReadiness } from '@/services/types'
 
 type ChatMode = 'single' | 'group'
@@ -582,6 +584,7 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
             </>
           )}
 
+          {isDesktop() && <ChatRunSummaries key={currentSession.id} sessionId={currentSession.id} />}
           {/* 群成员管理(仅群聊) */}
           {currentSession.type === 'group' && (
             <button
@@ -1208,6 +1211,7 @@ function ChatInput({
   const [polishFailed, setPolishFailed] = useState(false)
   const [proposing, setProposing] = useState(false)
   const [proposal, setProposal] = useState<MCPProposal | null>(null)
+  const [planResult, setPlanResult] = useState<{ finish: string; completed: number } | null>(null)
   const [mcpStatus, setMCPStatus] = useState<'failed' | 'none' | null>(null)
   useEffect(() => () => {
     draftOperation.current = null
@@ -1219,6 +1223,7 @@ function ChatInput({
     setPolishFailed(false)
     setProposing(false)
     setProposal(null)
+    setPlanResult(null)
     setMCPStatus(null)
   }
 
@@ -1270,6 +1275,29 @@ function ChatInput({
   const send = () => {
     invalidateDraftActions()
     onSend()
+  }
+
+  const advancePlan = async () => {
+    if (!proposal || draftOperation.current || disabled || streaming || !mcpEnabled) return
+    const token = Symbol()
+    draftOperation.current = token
+    setProposing(true)
+    setMCPStatus(null)
+    const step = proposal
+    setProposal(null)
+    try {
+      const result = await advanceChatMCPPlan(sessionId, value.trim(), step.id)
+      if (draftOperation.current !== token) return
+      setPlanResult(result)
+      setProposal(result.next)
+    } catch {
+      if (draftOperation.current === token) setMCPStatus('failed')
+    } finally {
+      if (draftOperation.current === token) {
+        draftOperation.current = null
+        setProposing(false)
+      }
+    }
   }
   useEffect(() => {
     const textarea = textareaRef.current
@@ -1419,6 +1447,16 @@ function ChatInput({
             />
           )}
         </div>
+        {planResult && (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sage/25 bg-sage/5 px-3 py-2">
+            <span className="text-xs text-muted-foreground">{t('input.mcpPlanProgress', { count: planResult.completed })}</span>
+            <button type="button" className="dao-btn-ghost px-3 py-1.5 text-xs" disabled={disabled || streaming || proposing}
+              onClick={() => {
+                invalidateDraftActions()
+                onSend(planResult.finish)
+              }}>{t('input.mcpFinishPlan')}</button>
+          </div>
+        )}
         {proposal && (
           <section className="mt-2 space-y-2 rounded-lg border border-input p-3 text-sm" aria-label={t('input.mcpReview')}>
             <p className="font-medium">{t('input.mcpReview')}</p>
@@ -1432,6 +1470,8 @@ function ChatInput({
                   invalidateDraftActions()
                   onSend(proposal.id)
                 }}>{t('input.mcpApprove')}</button>
+              <button type="button" className="dao-btn-ghost" disabled={disabled || streaming || !mcpEnabled || proposing}
+                onClick={() => void advancePlan()}>{t('input.mcpAdvancePlan')}</button>
               <button type="button" className="dao-btn-ghost" onClick={() => setProposal(null)}>{t('input.mcpCancel')}</button>
             </div>
           </section>

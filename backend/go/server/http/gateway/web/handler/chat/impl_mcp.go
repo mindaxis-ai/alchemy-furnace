@@ -26,3 +26,23 @@ func (cls *Chat) ProposeMCP(c *gin.Context) (response.Code, any, error) {
 	}
 	return response.Ok, gin.H{"proposal": proposal}, nil
 }
+
+func (cls *Chat) AdvanceMCPPlan(c *gin.Context) (response.Code, any, error) {
+	uid, err := parseUUID(c)
+	if err != nil {
+		return response.InvalidParams, nil, err
+	}
+	var body struct {
+		Content  string `json:"content"`
+		Approval string `json:"approval"`
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 384<<10)
+	if err := request.ShouldBindJSON(c, &body); err != nil {
+		return response.InvalidParams, nil, err
+	}
+	step, stepErr := cls.chat.AdvanceMCPPlan(c.Request.Context(), uid, body.Content, body.Approval)
+	if stepErr != nil {
+		return 0, nil, stepErr
+	}
+	return response.Ok, step, nil
+}

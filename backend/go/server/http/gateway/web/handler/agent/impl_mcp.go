@@ -94,8 +94,13 @@ func (cls *Agent) ConfigureMCP(c *gin.Context) (response.Code, any, error) {
 			config.AllowedTools = append(config.AllowedTools, name)
 		}
 	}
+	fields := []string{"MCP"}
+	if agent.MCP == nil || agent.MCP.Endpoint != config.Endpoint || agent.MCP.EncryptedToken != config.EncryptedToken {
+		agent.SkillMCPTools = nil
+		fields = append(fields, "SkillMCPTools")
+	}
 	agent.MCP = config
-	if err := db.Model(agent).Select("MCP").Updates(agent).Error; err != nil {
+	if err := db.Model(agent).Select(fields).Updates(agent).Error; err != nil {
 		return 0, nil, ierr.ErrorServerInternalError("agent.mcp.store")
 	}
 	return response.Ok, gin.H{"config": publicMCP(config), "tools": tools}, nil
@@ -106,7 +111,7 @@ func (cls *Agent) DeleteMCP(c *gin.Context) (response.Code, any, error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	if err := db.Model(agent).Update("mcp_config", nil).Error; err != nil {
+	if err := db.Model(agent).Updates(map[string]any{"mcp_config": nil, "skill_mcp_tools": nil}).Error; err != nil {
 		return 0, nil, ierr.ErrorServerInternalError("agent.mcp.delete")
 	}
 	return response.Ok, gin.H{"config": nil}, nil

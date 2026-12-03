@@ -51,6 +51,14 @@ export function proposeChatMCP(sessionId: string, content: string): Promise<{ pr
   return post(`/chat/sessions/${encodeURIComponent(sessionId)}/mcp-proposal`, { content })
 }
 
+export function advanceChatMCPPlan(sessionId: string, content: string, approval: string): Promise<{
+  next: MCPProposal | null
+  finish: string
+  completed: number
+}> {
+  return post(`/chat/sessions/${encodeURIComponent(sessionId)}/mcp-plan/advance`, { content, approval })
+}
+
 /**
  * 创建会话
  */

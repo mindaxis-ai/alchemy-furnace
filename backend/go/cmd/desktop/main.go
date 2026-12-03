@@ -26,6 +26,7 @@ import (
 	"github.com/alchemy-furnace/server/internal/logger"
 	"github.com/alchemy-furnace/server/internal/paths"
 	"github.com/alchemy-furnace/server/server/http/gateway/web"
+	"github.com/alchemy-furnace/server/server/http/gateway/web/handler"
 	"github.com/alchemy-furnace/server/server/http/middleware"
 	"github.com/google/uuid"
 	"github.com/wailsapp/wails/v2"
@@ -118,6 +119,13 @@ func main() {
 	RegisterExportSaveEndpoints(engine)
 	// 桌面外部链接: open-url 交给系统默认浏览器(WKWebView 不实现 target=_blank)
 	RegisterOpenExternalEndpoints(engine)
+	schedulerCtx, stopScheduler := context.WithCancel(context.Background())
+	defer stopScheduler()
+	handler.NewChat().StartScheduler(schedulerCtx, engine.Group("/api/v1", middleware.DesktopGuard(token, addr)), func() bool {
+		readyMu.Lock()
+		defer readyMu.Unlock()
+		return readyOK
+	})
 	srv := &http.Server{Handler: engine}
 	go func() {
 		log.Printf("[炼丹炉] 桌面服务已就绪: http://%s", addr)
@@ -182,6 +190,7 @@ func main() {
 	var shutdownOnce sync.Once
 	opts.OnShutdown = func(ctx context.Context) {
 		shutdownOnce.Do(func() {
+			stopScheduler()
 			if err := saveWindowState(ctx); err != nil {
 				log.Printf("[炼丹炉] 保存窗口状态失败: %v", err)
 			}

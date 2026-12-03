@@ -38,7 +38,7 @@ type SessionResponse struct {
 	AgentName   string            `json:"agent_name,omitempty"`
 	AgentAvatar string            `json:"agent_avatar,omitempty"`
 	AgentStatus string            `json:"agent_status,omitempty"`
-	MCPEnabled bool                `json:"mcp_enabled,omitempty"`
+	MCPEnabled  bool              `json:"mcp_enabled,omitempty"`
 	Title       string            `json:"title"`
 	Avatar      string            `json:"avatar,omitempty"`
 	Members     []*MemberResponse `json:"members,omitempty"`
@@ -60,6 +60,7 @@ type MessageResponse struct {
 	ID        string        `json:"id"`
 	Role      string        `json:"role"`
 	Content   string        `json:"content"`
+	Feedback  int           `json:"feedback,omitempty"`
 	AgentID   string        `json:"agent_id,omitempty"`
 	AgentName string        `json:"agent_name,omitempty"`
 	Mentions  model.JSONMap `json:"mentions,omitempty"`
@@ -113,6 +114,7 @@ func toMessageResponse(m *model.ChatMessage) *MessageResponse {
 		ID:        m.ChatMessageID,
 		Role:      m.Role,
 		Content:   m.Content,
+		Feedback:  m.Feedback,
 		Mentions:  m.Mentions,
 		CreatedAt: m.CreatedAt,
 	}
