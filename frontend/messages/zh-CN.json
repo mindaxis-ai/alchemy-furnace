@@ -736,6 +736,7 @@
     "productBody1": "以道教炼丹文化为设计灵感。",
     "productBody2": "金丹即语言模式技能包，道人即 AI Agent，服丹化性，围炉论道。",
     "githubRepo": "GitHub 仓库",
+    "author": "作者",
     "techStack": "技术栈",
     "techList": [
       "Wails 2",

@@ -736,6 +736,7 @@
     "productBody1": "Inspired by the aesthetics of Daoist alchemy.",
     "productBody2": "Pills are language-mode skill packs; daoists are AI agents. Bind a pill to transform a daoist's nature.",
     "githubRepo": "GitHub repository",
+    "author": "Author",
     "techStack": "Tech stack",
     "techList": [
       "Wails 2",

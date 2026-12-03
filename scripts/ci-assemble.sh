@@ -100,9 +100,18 @@ case "$PLATFORM" in
     # 更新 ZIP 从独立 staging 生成: 根目录必须保持 AlchemyFurnace.app
     # (已发布旧版更新器硬依赖), 不把中文 Bundle 名发布到更新通道
     UPDATE_APP="$UPDATE_STAGE/AlchemyFurnace.app"
-    cp -R "$APP" "$UPDATE_APP"
+    # 已发布的旧更新器会把 ZIP 的符号链接解成文本文件。更新包里
+    # 放入链接指向的真实文件，并在内容变化后重新签名。
+    cp -RL "$APP" "$UPDATE_APP"
+    if [[ -n "$(find "$UPDATE_APP" -type l -print -quit)" ]]; then
+      fail "更新包仍含符号链接，旧版更新器无法安全解包"
+    fi
+    codesign --force --deep --sign "$SIGN_IDENTITY" "$UPDATE_APP"
     codesign --verify --deep --strict --verbose=2 "$UPDATE_APP"
     ditto -c -k --sequesterRsrc --keepParent "$UPDATE_APP" "$ZIP"
+    mkdir "$UPDATE_STAGE/verify"
+    /usr/bin/unzip -q "$ZIP" -d "$UPDATE_STAGE/verify"
+    "$ROOT/scripts/verify-macos-package.sh" "$UPDATE_STAGE/verify/AlchemyFurnace.app" "$VERIFY_ARCH" "$BUNDLE_VERSION"
 
     # ZIP 根目录只能有一个 AlchemyFurnace.app(更新器按根目录解包)
     ZIP_APPS="$(unzip -l "$ZIP" | awk '{print $4}' | sed -n 's#^\(AlchemyFurnace\.app\)/.*#\1#p' | sort -u)"
