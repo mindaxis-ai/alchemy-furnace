@@ -12,6 +12,7 @@ import {
   checkUpdate,
   applyUpdate,
   getUpdateProgress,
+  openExternalUrl,
   type UpdateCheckResult,
 } from '@/services/systemService'
 
@@ -60,14 +61,10 @@ export function UpdateDialog({ onClose }: UpdateDialogProps) {
       try {
         const { progress } = await getUpdateProgress()
         if (progress < 0) {
-          setError(`更新失败 (code ${progress})`)
           setPhase('failed')
           return
         }
-        if (progress >= 100 && progress < 110) {
-          setPct(100)
-          setPhase('restarting')
-        } else if (progress >= 110) {
+        if (progress >= 110) {
           setPhase('restarting')
         } else {
           setPct(progress)
@@ -143,9 +140,7 @@ export function UpdateDialog({ onClose }: UpdateDialogProps) {
         {phase === 'available' && result && (
           <>
             <p className="text-sm text-foreground mb-1">
-              {t('foundDesc')
-                .replace('{latest}', result.latest_version)
-                .replace('{size}', fmtSize(result.asset_size))}
+              {t('foundDesc', { latest: result.latest_version, size: fmtSize(result.asset_size) })}
             </p>
             <p className="text-xs text-muted-foreground mb-3">
               {result.current_version} → <span className="text-gold font-medium">{result.latest_version}</span>
@@ -175,7 +170,7 @@ export function UpdateDialog({ onClose }: UpdateDialogProps) {
         {/* 状态: 下载中 */}
         {phase === 'downloading' && (
           <div className="py-4">
-            <p className="text-sm text-foreground mb-2">{t('downloadingPct').replace('{pct}', String(pct))}</p>
+            <p className="text-sm text-foreground mb-2">{pct === 100 ? t('verifying') : t('downloadingPct', { pct })}</p>
             <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
               <div
                 className="h-full bg-gold transition-all duration-300"
@@ -204,15 +199,14 @@ export function UpdateDialog({ onClose }: UpdateDialogProps) {
             </div>
             {error && <p className="text-xs text-muted-foreground mb-3">{error}</p>}
             {result?.page_url && (
-              <a
-                href={result.page_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="dao-btn-secondary inline-flex items-center gap-2"
+              <button
+                type="button"
+                onClick={() => void openExternalUrl(result.page_url).catch(() => setError(t('openFailed')))}
+                className="dao-btn-ghost inline-flex items-center gap-2"
               >
                 <ExternalLink className="w-4 h-4" />
                 {t('manual')}
-              </a>
+              </button>
             )}
           </div>
         )}

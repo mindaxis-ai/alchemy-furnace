@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { UpdateDialog } from '@/components/update-dialog'
@@ -8,12 +8,14 @@ const td = vi.hoisted(() => ({
   checkUpdate: vi.fn(),
   applyUpdate: vi.fn(),
   getUpdateProgress: vi.fn(),
+  openExternalUrl: vi.fn(),
 }))
 
 vi.mock('@/services/systemService', () => ({
   checkUpdate: td.checkUpdate,
   applyUpdate: td.applyUpdate,
   getUpdateProgress: td.getUpdateProgress,
+  openExternalUrl: td.openExternalUrl,
 }))
 
 vi.mock('next-intl', () => ({
@@ -90,5 +92,16 @@ describe('UpdateDialog', () => {
     })
     expect(consoleError).not.toHaveBeenCalled()
     consoleError.mockRestore()
+  })
+
+  it('waits for checksum verification before announcing a restart', async () => {
+    render(<UpdateDialog onClose={() => {}} />)
+    const button = await screen.findByRole('button', { name: 'update' })
+    td.getUpdateProgress.mockResolvedValue({ progress: 100 })
+    fireEvent.click(button)
+    expect(await screen.findByText('verifying', {}, { timeout: 2000 })).toBeInTheDocument()
+    expect(screen.queryByText('restart')).not.toBeInTheDocument()
+    td.getUpdateProgress.mockResolvedValue({ progress: 110 })
+    expect(await screen.findByText('restart', {}, { timeout: 2000 })).toBeInTheDocument()
   })
 })
