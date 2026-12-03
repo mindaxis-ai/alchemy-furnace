@@ -8,6 +8,7 @@
 package paths
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -36,6 +37,13 @@ func DataDir() (string, error) {
 	}
 	if !desktop {
 		return "./data", nil
+	}
+	// Release smoke tests can launch the actual signed bundle with isolated data.
+	if d := os.Getenv("ALCHEMY_DESKTOP_DATA_DIR"); d != "" {
+		if !filepath.IsAbs(d) || filepath.Dir(filepath.Clean(d)) == filepath.Clean(d) {
+			return "", fmt.Errorf("ALCHEMY_DESKTOP_DATA_DIR must be an absolute non-root directory")
+		}
+		return filepath.Clean(d), nil
 	}
 	base, err := os.UserConfigDir()
 	if err != nil {
