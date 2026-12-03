@@ -38,3 +38,18 @@ func TestEnsureDataDirIdempotent(t *testing.T) {
 		t.Fatalf("EnsureDataDir 非幂等: %q/%v vs %q/%v", d1, err1, d2, err2)
 	}
 }
+
+func TestDesktopDataDirCanBeIsolated(t *testing.T) {
+	SetDesktopMode(true)
+	t.Cleanup(func() { SetDesktopMode(false) })
+	dir := t.TempDir()
+	t.Setenv("ALCHEMY_DESKTOP_DATA_DIR", dir)
+	got, err := DataDir()
+	if err != nil || got != dir {
+		t.Fatalf("DataDir() = %q, %v; want %q", got, err, dir)
+	}
+	t.Setenv("ALCHEMY_DESKTOP_DATA_DIR", "relative")
+	if _, err := DataDir(); err == nil {
+		t.Fatal("relative override was accepted")
+	}
+}
