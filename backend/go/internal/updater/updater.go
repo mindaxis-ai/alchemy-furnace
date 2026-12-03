@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -169,6 +170,38 @@ func SelectAsset(r *ReleaseInfo, goos, goarch string) *Asset {
 // progress: 0..100 的回调(已下载字节 / 总字节),可为 nil
 // 支持 ctx 取消;出错自动清理半成品
 func Download(ctx context.Context, a Asset, dst string, progress func(pct int)) error {
+	for attempt := 0; ; attempt++ {
+		err := downloadOnce(ctx, a, dst, progress)
+		if err == nil || attempt == 2 || ctx.Err() != nil || !retryableDownload(err) {
+			return err
+		}
+		timer := time.NewTimer(time.Duration(attempt+1) * 300 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+		if progress != nil {
+			progress(0)
+		}
+	}
+}
+
+type downloadStatusError int
+
+func (e downloadStatusError) Error() string { return fmt.Sprintf("updater: 下载返回 HTTP %d", e) }
+
+func retryableDownload(err error) bool {
+	var status downloadStatusError
+	if errors.As(err, &status) {
+		return status == http.StatusTooManyRequests || status >= 500
+	}
+	var network *net.OpError
+	return errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) || errors.As(err, &network)
+}
+
+func downloadOnce(ctx context.Context, a Asset, dst string, progress func(pct int)) error {
 	if a.URL == "" {
 		return fmt.Errorf("updater: 资产 URL 为空")
 	}
@@ -183,7 +216,7 @@ func Download(ctx context.Context, a Asset, dst string, progress func(pct int)) 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("updater: 下载返回 HTTP %d", resp.StatusCode)
+		return downloadStatusError(resp.StatusCode)
 	}
 
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
@@ -217,7 +250,7 @@ func Download(ctx context.Context, a Asset, dst string, progress func(pct int)) 
 			}
 			written += int64(n)
 			if progress != nil && total > 0 {
-				pct := int(written * 100 / total)
+				pct := min(99, int(written*100/total))
 				if pct != lastPct {
 					lastPct = pct
 					progress(pct)
@@ -231,7 +264,10 @@ func Download(ctx context.Context, a Asset, dst string, progress func(pct int)) 
 			return fmt.Errorf("updater: 读取响应失败: %w", rerr)
 		}
 	}
-	if progress != nil && total > 0 && lastPct < 100 {
+	if (total > 0 && written != total) || (a.Size > 0 && written != a.Size) {
+		return fmt.Errorf("updater: 下载长度不匹配: %w", io.ErrUnexpectedEOF)
+	}
+	if progress != nil {
 		progress(100)
 	}
 	success = true

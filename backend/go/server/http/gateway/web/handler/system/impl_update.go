@@ -26,6 +26,7 @@ import (
 // updateProgress 包内全局进度(0..100 下载中;110 待重启;负数错误)
 // atomic.Int32 保证跨请求并发安全
 var updateProgress atomic.Int32
+var updateRunning atomic.Bool
 
 // CheckUpdateResponse 检查更新响应 DTO
 type CheckUpdateResponse struct {
@@ -76,6 +77,11 @@ func (cls *System) CheckUpdate(c *gin.Context) (response.Code, any, error) {
 // 流程: CheckLatest → SelectAsset → Download(进度写 atomic) → 下载 SHA256 → VerifyChecksums → ApplyAndRestart
 // 每步失败清理临时文件并回错误信封
 func (cls *System) ApplyUpdate(c *gin.Context) (response.Code, any, error) {
+	if !updateRunning.CompareAndSwap(false, true) {
+		return response.InvalidParams, nil, internalerrors.New(internalerrors.ErrorTypeInvalidRequest, "handler.system.update.busy", "已有更新正在进行")
+	}
+	defer updateRunning.Store(false)
+	updateProgress.Store(0)
 	rel, err := updater.CheckLatest(c.Request.Context())
 	if err != nil {
 		return response.ServerInternalError, nil, err
@@ -93,6 +99,23 @@ func (cls *System) ApplyUpdate(c *gin.Context) (response.Code, any, error) {
 	if err := updater.ValidateUpdateTarget(); err != nil {
 		return updateFailure("preflight", err)
 	}
+	var checksums *updater.Asset
+	for i := range rel.Assets {
+		if rel.Assets[i].Name == "checksums.txt" {
+			checksums = &rel.Assets[i]
+			break
+		}
+	}
+	if checksums == nil {
+		return updateFailure("verify_checksum", errors.New("release 缺少 checksums.txt"))
+	}
+	// Download and verification outlive a disconnected webview request.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 30*time.Minute)
+	defer cancel()
+	body, err := fetchChecksums(ctx, checksums.URL)
+	if err != nil {
+		return updateFailure("verify_checksum", err)
+	}
 
 	// 临时目录: os.TempDir()/alchemy-update-<ts>
 	tmpDir, err := os.MkdirTemp("", "alchemy-update-*")
@@ -104,33 +127,30 @@ func (cls *System) ApplyUpdate(c *gin.Context) (response.Code, any, error) {
 	progressFn := func(pct int) {
 		updateProgress.Store(int32(pct))
 	}
+	handedOff := false
 	defer func() {
 		// 失败清理临时目录(成功路径不清理,apply 进程要读)
-		if updateProgress.Load() < 100 {
+		if !handedOff {
 			os.RemoveAll(tmpDir)
 		}
 	}()
 
 	// 1. 下载资产
-	if err := updater.Download(c.Request.Context(), *asset, assetPath, progressFn); err != nil {
+	if err := updater.Download(ctx, *asset, assetPath, progressFn); err != nil {
 		return updateFailure("download", err)
 	}
 
-	// 2. SHA256 校验(GitHub release 资产旁通常有 <name>.sha256 单行)
-	shaURL := asset.URL[:len(asset.URL)-len(filepath.Ext(asset.Name))] + ".sha256"
-	if body, err := fetchOptional(c.Request.Context(), shaURL); err == nil && len(body) > 0 {
-		// 容忍两种格式: <hex> <filename>(单行) 或多行 sha256sum
-		if err := updater.VerifyChecksums(assetPath, asset.Name, bytes.NewReader(body)); err != nil {
-			return updateFailure("verify_checksum", err)
-		}
+	if err := updater.VerifyChecksums(assetPath, asset.Name, bytes.NewReader(body)); err != nil {
+		return updateFailure("verify_checksum", err)
 	}
 
 	updateProgress.Store(110) // 110 = 待重启
 
 	// 3. Apply: 主进程会 os.Exit(0),后续不返回
-	if err := updater.ApplyAndRestart(c.Request.Context(), assetPath); err != nil {
+	if err := updater.ApplyAndRestart(ctx, assetPath); err != nil {
 		return updateFailure("apply", err)
 	}
+	handedOff = true
 	return response.Ok, gin.H{"message": "更新已启动,进程即将退出"}, nil
 }
 
@@ -156,8 +176,7 @@ func (cls *System) ProgressUpdate(c *gin.Context) (response.Code, any, error) {
 	return response.Ok, gin.H{"progress": p}, nil
 }
 
-// fetchOptional GET 一个 URL,失败返回空 body(用于 sha256 旁路文件)
-func fetchOptional(ctx context.Context, url string) ([]byte, error) {
+func fetchChecksums(ctx context.Context, url string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -171,5 +190,13 @@ func fetchOptional(ctx context.Context, url string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, errors.New("not found")
 	}
-	return io.ReadAll(resp.Body)
+	const limit = 64 << 10
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) == 0 || len(body) > limit {
+		return nil, errors.New("checksums.txt 大小无效")
+	}
+	return body, nil
 }
