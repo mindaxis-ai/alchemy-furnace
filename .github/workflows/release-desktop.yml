@@ -78,7 +78,7 @@ jobs:
 
       - name: Build static export
         working-directory: frontend
-        run: pnpm build
+        run: pnpm exec next build --webpack
 
       - name: Stage embedded assets
         run: |

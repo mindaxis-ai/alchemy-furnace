@@ -24,6 +24,7 @@ type TabKey = (typeof TAB_KEYS)[number]
 
 /** 关于区 GitHub 仓库链接(web 原生 target=_blank;桌面经 open-url 桥接交系统浏览器) */
 const REPO_URL = 'https://github.com/mindaxis-ai/alchemy-furnace'
+const AUTHOR = 'yusanwen-code'
 
 function isTabKey(v: string | null): v is TabKey {
   return (
@@ -118,7 +119,7 @@ function AboutPanel() {
             </div>
             <h3 className="text-lg font-serif font-bold text-gold mb-1">{tAbout('productName')}</h3>
             {version && (
-              <p className="text-xs text-muted-foreground mb-4 font-mono">v{version.version}</p>
+              <p className="text-xs text-muted-foreground mb-4 font-mono">{version.version}</p>
             )}
 
             {/* 构建版本信息 */}
@@ -160,6 +161,10 @@ function AboutPanel() {
             </div>
 
             <div className="space-y-2 w-full text-left">
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 bg-muted p-2.5 text-sm">
+                <span className="text-muted-foreground">{tAbout('author')}</span>
+                <span className="font-medium text-foreground">{AUTHOR}</span>
+              </div>
               <a
                 href={REPO_URL}
                 target="_blank"
@@ -174,7 +179,10 @@ function AboutPanel() {
                 className="flex items-center gap-2 p-2.5 rounded-lg bg-muted hover:bg-gold/5 border border-border/70 hover:border-gold/40 transition-all text-sm min-w-0"
               >
                 <ExternalLink className="w-4 h-4 text-gold shrink-0" />
-                <span className="text-foreground truncate">{tAbout('githubRepo')}</span>
+                <span className="min-w-0">
+                  <span className="block text-foreground">{tAbout('githubRepo')}</span>
+                  <span className="block break-all font-mono text-xs text-muted-foreground">{REPO_URL}</span>
+                </span>
               </a>
             </div>
           </div>

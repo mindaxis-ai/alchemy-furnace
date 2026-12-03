@@ -51,6 +51,8 @@ describe('SettingsTabs about panel external link', () => {
   it('keeps the GitHub link as a plain anchor with target=_blank in web mode', async () => {
     render(<SettingsTabs />)
     const link = screen.getByText('githubRepo').closest('a')
+    expect(screen.getByText(REPO_URL)).toBeVisible()
+    expect(screen.getByText('yusanwen-code')).toBeVisible()
     expect(link).toHaveAttribute('href', REPO_URL)
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')

@@ -159,7 +159,10 @@ func main() {
 		// mac: 通顶内容,红绿灯 inset 悬浮(任务 T2)
 		Mac: &mac.Options{
 			TitleBar: mac.TitleBarHiddenInset(),
-			About:    &mac.AboutInfo{Title: desktopidentity.DisplayName, Message: "Alchemy Furnace"},
+			About: &mac.AboutInfo{
+				Title:   desktopidentity.DisplayName,
+				Message: "Alchemy Furnace\n作者 / Author: yusanwen-code\nhttps://github.com/mindaxis-ai/alchemy-furnace",
+			},
 			// T5a 毛玻璃前提: webview 透明才能透出桌面
 			WebviewIsTransparent: true,
 		},
