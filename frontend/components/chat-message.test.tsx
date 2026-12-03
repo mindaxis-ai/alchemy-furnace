@@ -50,6 +50,7 @@ vi.mock('@/services/modelService', () => ({
 
 vi.mock('@/services/api', () => ({
   notifyDesktop: vi.fn(),
+  isDesktop: () => false,
 }))
 
 vi.mock('@/contexts/AgentContext', () => ({

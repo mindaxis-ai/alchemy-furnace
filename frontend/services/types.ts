@@ -358,6 +358,7 @@ export interface ChatReadiness {
 /** 对话消息（无 RAG 引用来源） */
 export interface ChatMessage {
   id: string
+  feedback?: number
   /** 会话 ID（后端消息列表不输出，仅本地构造的临时消息携带） */
   session_id?: string
   role: 'user' | 'assistant' | 'system'

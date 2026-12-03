@@ -58,6 +58,12 @@ func Register(r *gin.Engine, isDesktop bool, guards ...gin.HandlerFunc) error {
 		agents.DELETE("/:uuid/pills/:pill_uuid", router.Wrapper(agentHandler.UnbindPill))
 		agents.GET("/:uuid/pills", router.Wrapper(agentHandler.ListPills))
 		if isDesktop {
+			v1.POST("/skill-library", router.Wrapper(agentHandler.InstallSkillPackage))
+			agents.GET("/:uuid/skill-library", router.Wrapper(agentHandler.ListSkillLibrary))
+			agents.GET("/:uuid/documents", router.Wrapper(agentHandler.ListDocuments))
+			agents.POST("/:uuid/documents", router.Wrapper(agentHandler.ImportDocument))
+			agents.DELETE("/:uuid/documents/:document_id", router.Wrapper(agentHandler.DeleteDocument))
+			agents.PUT("/:uuid/skill-library/:name", router.Wrapper(agentHandler.SetLibrarySkill))
 			agents.GET("/:uuid/skills", router.Wrapper(agentHandler.ListSkills))
 			agents.POST("/:uuid/skills", router.Wrapper(agentHandler.ImportSkill))
 			agents.PUT("/:uuid/skills/:name", router.Wrapper(agentHandler.ToggleSkill))
@@ -138,6 +144,9 @@ func Register(r *gin.Engine, isDesktop bool, guards ...gin.HandlerFunc) error {
 		chatGroup.POST("/sessions/:uuid/polish", router.Wrapper(chatHandler.PolishDraft))
 		if isDesktop {
 			chatGroup.POST("/sessions/:uuid/mcp-proposal", router.Wrapper(chatHandler.ProposeMCP))
+			chatGroup.POST("/sessions/:uuid/mcp-plan/advance", router.Wrapper(chatHandler.AdvanceMCPPlan))
+			chatGroup.GET("/sessions/:uuid/run-summaries", router.Wrapper(chatHandler.ListRunSummaries))
+			chatGroup.PUT("/sessions/:uuid/messages/:message_id/feedback", router.Wrapper(chatHandler.SetFeedback))
 		}
 		chatGroup.PUT("/sessions/:uuid", router.Wrapper(chatHandler.UpdateSession))
 		chatGroup.DELETE("/sessions/:uuid", router.Wrapper(chatHandler.DeleteSession))

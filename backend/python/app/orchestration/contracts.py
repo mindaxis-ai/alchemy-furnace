@@ -109,6 +109,12 @@ class MessageSnapshot(BaseModel):
     agent_id: str | None = None
 
 
+class DocumentExcerpt(BaseModel):
+    source: str
+    title: str
+    text: str
+
+
 class AgentSnapshot(BaseModel):
     """参与会话的道人（含其模型引用）。"""
 
@@ -119,6 +125,7 @@ class AgentSnapshot(BaseModel):
     system_prompt: str = ""
     model_ref: ModelRef
     example_dialogues: list[DialogueExample] = Field(default_factory=list)
+    documents: list[DocumentExcerpt] = Field(default_factory=list)
 
 
 class MemorySnapshot(BaseModel):

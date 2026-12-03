@@ -23,6 +23,7 @@ import { EntityAvatar } from '@/components/avatar/entity-avatar'
 import { useUser } from '@/contexts/UserContext'
 import { useAgent } from '@/contexts/AgentContext'
 import { useChat } from '@/contexts/ChatContext'
+import { isDesktop, put } from '@/services/api'
 
 interface ChatMessageProps {
   message: ChatMessageType
@@ -41,6 +42,9 @@ export function ChatMessage({ message, streaming = false, members, onRetry }: Ch
   // 头像 popover 状态
   const [popoverOpen, setPopoverOpen] = useState(false)
   const [promptDebugOpen, setPromptDebugOpen] = useState(false)
+  const [feedback, setFeedback] = useState(message.feedback ?? 0)
+  const [feedbackBusy, setFeedbackBusy] = useState(false)
+  const [feedbackError, setFeedbackError] = useState(false)
   const avatarAnchorRef = useRef<HTMLButtonElement>(null)
 
   const isUser = message.role === 'user'
@@ -67,6 +71,21 @@ export function ChatMessage({ message, streaming = false, members, onRetry }: Ch
   const { profile: userProfile } = useUser()
   const { state: agentState } = useAgent()
   const { state: chatState, continueRun } = useChat()
+  const sessionId = chatState.currentSession?.id
+  const rate = async (rating: number) => {
+    if (!sessionId || feedbackBusy) return
+    setFeedbackBusy(true)
+    setFeedbackError(false)
+    try {
+      const next = feedback === rating ? 0 : rating
+      await put(`/chat/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(message.id)}/feedback`, { rating: next })
+      setFeedback(next)
+    } catch {
+      setFeedbackError(true)
+    } finally {
+      setFeedbackBusy(false)
+    }
+  }
   const currentSession = chatState.currentSession
   // 单聊会话身份兜底(群聊不得使用单聊的 session 身份;群聊 agent_name/agent_avatar 为空)
   const sessionAgentName = currentSession && currentSession.type !== 'group' ? currentSession.agent_name : undefined
@@ -241,6 +260,15 @@ export function ChatMessage({ message, streaming = false, members, onRetry }: Ch
             ${isUser ? 'self-end justify-end' : 'self-start justify-start'}
           `}>
             <time dateTime={message.created_at} title={createdAt.full}>{createdAt.short}</time>
+          </div>
+        )}
+
+        {isDesktop() && sessionId && message.role === 'assistant' && !streaming && !message.incomplete &&
+          /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(message.id) && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <button type="button" className="dao-btn-ghost" aria-pressed={feedback === 1} disabled={feedbackBusy} onClick={() => void rate(1)}>{t('helpful')}</button>
+            <button type="button" className="dao-btn-ghost" aria-pressed={feedback === -1} disabled={feedbackBusy} onClick={() => void rate(-1)}>{t('notHelpful')}</button>
+            {feedbackError && <span role="alert">{t('feedbackFailed')}</span>}
           </div>
         )}
 

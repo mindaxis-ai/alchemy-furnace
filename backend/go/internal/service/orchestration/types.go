@@ -66,6 +66,7 @@ type Agent struct {
 	SystemPrompt     string            `json:"system_prompt"`
 	ModelRef         ModelRef          `json:"model_ref"`
 	ExampleDialogues []DialogueExample `json:"example_dialogues"`
+	Documents        []DocumentExcerpt `json:"documents,omitempty"`
 }
 
 // Memory 道人记忆快照(镜像 MemorySnapshot;图只选择注入,不改写)。

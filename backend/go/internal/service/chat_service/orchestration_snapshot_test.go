@@ -11,11 +11,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alchemy-furnace/server/internal/agentskill"
+	"github.com/alchemy-furnace/server/internal/dao"
 	ierr "github.com/alchemy-furnace/server/internal/errors"
 	"github.com/alchemy-furnace/server/internal/interface/service"
 	"github.com/alchemy-furnace/server/internal/service/credential"
 	"github.com/alchemy-furnace/server/model"
+	"github.com/glebarez/sqlite"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // snapshotMemory 仅实现 Retrieve;快照构建只读检索,其余接口方法不应被触达。
@@ -199,6 +203,46 @@ func TestBuildOrchestrationRequestFiltersMemoryByEnabled(t *testing.T) {
 	}
 	if byAgent[byName["jia"].DaoAgentID] != 0 {
 		t.Fatalf("jia memory_enabled=false but got %d snapshots", byAgent[byName["jia"].DaoAgentID])
+	}
+}
+
+func TestBuildSnapshotCombinesSelectedSkillAndOwnerMemory(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := db.AutoMigrate(&model.InstalledSkill{}); err != nil {
+		t.Fatal(err)
+	}
+	prev := dao.DB
+	dao.DB = db
+	t.Cleanup(func() { dao.DB = prev })
+	svc, _, agents, session, user := buildSnapshotFixture(t)
+	agents["zhang"].InstalledSkillNames = []string{"weekly-brief"}
+	user.Content = "make a weekly brief"
+	item := model.InstalledSkill{Name: "weekly-brief", Description: "Summarize the week", Package: agentskill.Package{
+		Skill: agentskill.Skill{Name: "weekly-brief", Instructions: "Use three bullets."},
+	}}
+	if err := db.Create(&item).Error; err != nil {
+		t.Fatal(err)
+	}
+	req, err := svc.BuildOrchestrationRequest(context.Background(), session, user, snapshotRun(session))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, agent := range req.Agents {
+		if strings.Contains(agent.SystemPrompt, "Use three bullets.") != (agent.AgentID == agents["zhang"].DaoAgentID) {
+			t.Fatalf("incorrect skill scope for %s", agent.AgentID)
+		}
+	}
+	if len(req.Memories) != 1 || req.Memories[0].AgentID != agents["zhang"].DaoAgentID {
+		t.Fatalf("unexpected memory snapshots: %#v", req.Memories)
 	}
 }
 

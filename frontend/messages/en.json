@@ -1,8 +1,52 @@
 {
+  "chatRuns": {
+    "title": "Run history",
+    "failed": "Could not load runs.",
+    "status": {
+      "pending": "Pending", "running": "Running", "completed": "Completed",
+      "failed": "Failed", "interrupted": "Interrupted", "cancelled": "Cancelled"
+    }
+  },
+  "agentDocuments": {
+    "title": "Local documents",
+    "description": "This agent can retrieve relevant excerpts from imported documents. Selected excerpts are sent to the configured model.",
+    "import": "Import a Markdown or text document",
+    "tooLarge": "Choose a document no larger than 64 KiB.",
+    "failed": "Could not load or update documents.",
+    "remove": "Delete"
+  },
+  "agentSchedule": {
+    "title": "Scheduled tasks",
+    "description": "Tasks run while the desktop app is running. Review MCP calls before they execute.",
+    "prompt": "Task instructions",
+    "start": "Starts at",
+    "noSkill": "Automatic selection",
+    "daily": "Repeat daily",
+    "mcp": "Request MCP approval",
+    "add": "Schedule task",
+    "cancel": "Cancel future runs",
+    "result": "Open conversation",
+    "review": "Review tool call",
+    "approve": "Approve and run",
+    "skip": "Run without a tool",
+    "noProposal": "No authorized tool matched the task.",
+    "failed": "Could not load scheduled tasks.",
+    "status": {
+      "running": "Running",
+      "completed": "Completed",
+      "failed": "Failed",
+      "awaiting_approval": "Awaiting your approval",
+      "interrupted": "Interrupted",
+      "missed": "Missed"
+    }
+  },
   "agentSkills": {
     "title": "Skills",
     "description": "Enable trusted instructions for this agent. Imported scripts are never run.",
     "import": "Import SKILL.md",
+    "installZip": "Install skill ZIP",
+    "invoke": "Start a message with /skill {name} to use this skill.",
+    "mappedTools": "MCP tools for this skill",
     "tooLarge": "Choose a file no larger than 32 KiB.",
     "failed": "Could not load or update skills.",
     "remove": "Remove {name}"
@@ -728,6 +772,9 @@
     }
   },
   "chatMessage": {
+    "helpful": "Helpful",
+    "notHelpful": "Not helpful",
+    "feedbackFailed": "Could not save feedback.",
     "empty": "Send a message to start the discourse",
     "emptyHint": "The daoist will reply in a persona shaped by bound pills",
     "retry": "Retry",
@@ -1000,6 +1047,9 @@
       "mcpPreparing": "Finding a tool…",
       "mcpReview": "Review the tool call and the data sent to the MCP server",
       "mcpApprove": "Approve tool call and send",
+      "mcpAdvancePlan": "Approve and plan next step",
+      "mcpFinishPlan": "Answer with results",
+      "mcpPlanProgress": "Completed steps: {count}",
       "mcpCancel": "Cancel",
       "mcpFailed": "Could not prepare an MCP tool call.",
       "mcpNone": "No enabled tool matched the draft.",
@@ -1093,7 +1143,9 @@
   "update": {
     "latest": "You're up to date",
     "found": "Update available",
-    "foundDesc": "v{latest} ready, ~{size}",
+    "foundDesc": "{latest} is ready, about {size}",
+    "verifying": "Verifying the update package",
+    "openFailed": "Could not open the release page. Try again.",
     "downloading": "Downloading",
     "downloadingPct": "Downloading {pct}%",
     "restart": "Restarting to complete update",

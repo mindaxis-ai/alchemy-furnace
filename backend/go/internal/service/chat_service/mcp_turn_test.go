@@ -38,6 +38,28 @@ func TestMCPApprovalIsBoundToDraftAndSingleUse(t *testing.T) {
 	}
 }
 
+func TestSelectedSkillNarrowsMCPTools(t *testing.T) {
+	agent := &model.DaoAgent{
+		MCP:                 &agentmcp.Config{AllowedTools: []string{"lookup", "send"}},
+		InstalledSkillNames: []string{"weekly-brief"},
+		SkillMCPTools:       map[string][]string{"weekly-brief": {"lookup", "revoked"}},
+	}
+	for _, tt := range []struct {
+		draft, tool string
+		want        bool
+	}{
+		{"make a weekly brief", "lookup", true},
+		{"make a weekly brief", "send", false},
+		{"/skill weekly-brief run", "revoked", false},
+		{"/skill unavailable run", "lookup", false},
+		{"send a note", "send", true},
+	} {
+		if got := skillAllowsMCP(agent, tt.draft, tt.tool); got != tt.want {
+			t.Errorf("%q, %q: allowed = %v, want %v", tt.draft, tt.tool, got, tt.want)
+		}
+	}
+}
+
 func TestMCPProposalCallsGrantedToolExactlyOnceAfterApproval(t *testing.T) {
 	var calls atomic.Int32
 	server := mcp.NewServer(&mcp.Implementation{Name: "fixture", Version: "1"}, nil)
@@ -80,5 +102,63 @@ func TestMCPProposalCallsGrantedToolExactlyOnceAfterApproval(t *testing.T) {
 	}
 	if _, err := svc.callApprovedMCP(context.Background(), session, cmd); err == nil || calls.Load() != 1 {
 		t.Fatalf("replay err=%v, calls=%d", err, calls.Load())
+	}
+}
+
+func TestMCPPlanEvaluatesTwoDependentStepsWithSeparateApproval(t *testing.T) {
+	var calls atomic.Int32
+	server := mcp.NewServer(&mcp.Implementation{Name: "eval", Version: "1"}, nil)
+	for _, item := range []struct{ name, text string }{{"lookup", "fixture-item-42"}, {"inspect", "verified-result"}} {
+		server.AddTool(&mcp.Tool{Name: item.name, InputSchema: map[string]any{"type": "object"}},
+			func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				calls.Add(1)
+				if item.name == "inspect" && !strings.Contains(string(req.Params.Arguments), "fixture-item-42") {
+					t.Error("second action did not depend on the first result")
+				}
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: item.text}}}, nil
+			})
+	}
+	connector := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
+	defer connector.Close()
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var input struct{ Messages []map[string]string }
+		_ = json.NewDecoder(r.Body).Decode(&input)
+		choice := "null"
+		if len(input.Messages) == 2 {
+			switch text := input.Messages[1]["content"]; {
+			case strings.Contains(text, "verified-result"):
+			case strings.Contains(text, "fixture-item-42"):
+				choice = `{"tool":"inspect","arguments":{"id":"fixture-item-42"}}`
+			default:
+				choice = `{"tool":"lookup","arguments":{}}`
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]string{"content": choice}})
+	}))
+	defer engine.Close()
+	svc, _, agents, session, _ := buildSnapshotFixture(t)
+	agent := agents["zhang"]
+	session.Type, session.AgentID = model.SessionTypeSingle, &agent.DaoAgentID
+	agent.MCP = &agentmcp.Config{Endpoint: connector.URL, AllowedTools: []string{"lookup", "inspect"}}
+	svc.engineBaseURL = engineendpoint.Static(engine.URL)
+	ctx, sessionID, draft := context.Background(), uuid.MustParse(session.ChatSessionID), "Look up and inspect the item"
+	first, err := svc.ProposeMCP(ctx, sessionID, draft)
+	if err != nil || first == nil || first.Tool != "lookup" || calls.Load() != 0 {
+		t.Fatalf("initial proposal: %v, %v; calls=%d", first, err, calls.Load())
+	}
+	step, err := svc.AdvanceMCPPlan(ctx, sessionID, draft, first.ID)
+	if err != nil || step.Next == nil || step.Next.Tool != "inspect" || calls.Load() != 1 {
+		t.Fatalf("step one: %v, %v; calls=%d", step, err, calls.Load())
+	}
+	if _, err := svc.AdvanceMCPPlan(ctx, sessionID, draft, first.ID); err == nil || calls.Load() != 1 {
+		t.Fatal("first approval was replayable")
+	}
+	last, err := svc.AdvanceMCPPlan(ctx, sessionID, draft, step.Next.ID)
+	if err != nil || last.Next != nil || last.Completed != 2 || calls.Load() != 2 {
+		t.Fatalf("step two: %v, %v; calls=%d", last, err, calls.Load())
+	}
+	output, finishErr := svc.callApprovedMCP(ctx, session, service.ConversationCommand{SessionUID: sessionID, Content: draft, MCPApproval: last.Finish})
+	if finishErr != nil || !strings.Contains(output, "fixture-item-42") || !strings.Contains(output, "verified-result") || calls.Load() != 2 {
+		t.Fatalf("finish: %q, %v; calls=%d", output, finishErr, calls.Load())
 	}
 }
