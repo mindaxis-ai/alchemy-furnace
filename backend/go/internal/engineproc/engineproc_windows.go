@@ -34,6 +34,8 @@ func newHiddenCommand(name string, args ...string) *exec.Cmd {
 
 func killProcGroup(cmd *exec.Cmd) {
 	if cmd.Process != nil {
-		_ = newHiddenCommand("taskkill", "/pid", fmt.Sprint(cmd.Process.Pid), "/T", "/F").Run()
+		if err := newHiddenCommand("taskkill", "/pid", fmt.Sprint(cmd.Process.Pid), "/T", "/F").Run(); err != nil {
+			_ = cmd.Process.Kill()
+		}
 	}
 }

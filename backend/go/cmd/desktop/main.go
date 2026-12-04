@@ -25,6 +25,7 @@ import (
 	"github.com/alchemy-furnace/server/internal/engineproc"
 	"github.com/alchemy-furnace/server/internal/logger"
 	"github.com/alchemy-furnace/server/internal/paths"
+	"github.com/alchemy-furnace/server/internal/updater"
 	"github.com/alchemy-furnace/server/server/http/gateway/web"
 	"github.com/alchemy-furnace/server/server/http/gateway/web/handler"
 	"github.com/alchemy-furnace/server/server/http/middleware"
@@ -72,6 +73,14 @@ func main() {
 	var readyOK bool
 	var readyErr error
 	var stopEngine func()
+	stopPython := func() {
+		readyMu.Lock()
+		stop := stopEngine
+		readyMu.Unlock()
+		if stop != nil {
+			stop()
+		}
+	}
 	if err := dao.InitDatabase(&configuration.Configuration.Database); err != nil {
 		log.Fatalf("[炼丹炉] 初始化数据库失败: %v", err)
 	}
@@ -105,7 +114,11 @@ func main() {
 		log.Fatalf("[炼丹炉] 端口监听失败: %v", err)
 	}
 	addr := ln.Addr().String()
-	engine, err := web.NewEngine(true, middleware.DesktopGuard(token, addr))
+	engine, err := web.NewEngine(true, middleware.DesktopGuard(token, addr), func(c *gin.Context) {
+		if c.FullPath() == "/api/v1/update/apply" {
+			c.Request = c.Request.WithContext(updater.WithBeforeRestart(c.Request.Context(), stopPython))
+		}
+	})
 	if err != nil {
 		log.Fatalf("[炼丹炉] 装配路由失败: %v", err)
 	}
@@ -201,12 +214,7 @@ func main() {
 			if err := srv.Shutdown(ctx); err != nil && err != http.ErrServerClosed {
 				log.Printf("[炼丹炉] 关闭桌面服务: %v", err)
 			}
-			readyMu.Lock()
-			stop := stopEngine
-			readyMu.Unlock()
-			if stop != nil {
-				stop()
-			}
+			stopPython()
 			dao.CloseDatabase()
 		})
 	}
