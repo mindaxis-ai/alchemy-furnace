@@ -159,11 +159,11 @@ hand on Windows 10 and 11.
 
 ## Automatic release
 
-Create and push a semantic-version tag:
+After merging to `master` and checking CI, create and push the intended unused semantic-version tag at the verified release commit. The workflow validates and packages that tag. For example:
 
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+git tag -a vX.Y.Z <verified-master-commit> -m "Release vX.Y.Z"
+git push origin refs/tags/vX.Y.Z
 ```
 
 The `Release desktop` workflow can also be dispatched manually for an existing
@@ -176,9 +176,9 @@ Run on the target architecture so Python wheels and native Wails libraries
 match the package:
 
 ```bash
-make desktop-package PLATFORM=darwin-arm64 VERSION=v0.2.0
-make desktop-package PLATFORM=darwin-amd64 VERSION=v0.2.0
-make desktop-package PLATFORM=windows-amd64 VERSION=v0.2.0
+make desktop-package PLATFORM=darwin-arm64 VERSION=dev
+make desktop-package PLATFORM=darwin-amd64 VERSION=dev
+make desktop-package PLATFORM=windows-amd64 VERSION=dev
 ```
 
 Required tools are Go, Node.js, pnpm, and Wails. Windows additionally needs

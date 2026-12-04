@@ -36,13 +36,14 @@
 | 验收项 | ARM Mac (macOS 12+) | Intel Mac (macOS 12+) | Windows 10 x64 | Windows 11 x64 |
 |---|---|---|---|---|
 | 安装（DMG 拖入 Applications / Setup.exe 完成安装） |  |  |  |  |
-| 启动（冷启动首屏正常，含 302 到 http origin 的 webview 加载） |  |  |  |  |
-| 原生架构（Intel Mac 确认非 Rosetta 下运行 ARM 程序；ARM Mac 确认 arm64） |  |  |  |  |
+| 启动（冷启动首屏正常，含 WebView 打开本机 HTTP 界面） |  |  |  |  |
+| 原生架构（Intel Mac 确认可执行文件为 x86_64；ARM Mac 确认 arm64） |  |  |  |  |
 | Engine readiness（Python 引擎自检/健康，`import app.main` 成功、UTF-8 模式开启） |  |  |  |  |
 | 首页（静态资源、API 通、创建道人/金丹/会话可用） |  |  |  |  |
 | Skill 导出（金丹导出落盘到数据目录，可打开所在文件夹） |  |  |  |  |
 | 重开（退出后重新打开，会话/设置状态保留） |  |  |  |  |
-| ZIP 更新（更新器选择对应架构 ZIP/Setup.exe 并成功安装） |  |  |  |  |
+| 自动更新（选择对应资产，完成替换并重启） |  |  |  |  |
+| macOS 升级清理（修复后的源版本退出时回收旧 Python，新版本引擎通过健康检查） |  |  | 不适用 | 不适用 |
 | WebView2 缺失（缺 WebView2 时启动内嵌 bootstrapper，给出可执行安装流程与明确错误） | 不适用 | 不适用 |  |  |
 | 快捷方式（桌面/开始菜单创建） | 不适用 | 不适用 |  |  |
 | 卸载（卸载不删除应用数据目录） | 不适用 | 不适用 |  |  |
@@ -72,12 +73,12 @@
 启动应用后用终端核对（在应用外执行）：
 
 ```bash
-arch -x86_64 true   # 确保 shell 是 x86_64
-file /Applications/AlchemyFurnace.app/Contents/MacOS/AlchemyFurnace
+file /Applications/炼丹炉.app/Contents/MacOS/AlchemyFurnace
+file /Applications/炼丹炉.app/Contents/Resources/python-runtime/bin/python3
 # 期望: ... x86_64 而非 "universal" 或 "arm64"
 ```
 
-若显示 arm64，说明当前是 Rosetta 下运行的 ARM 程序，该行判 FAIL。
+桌面可执行文件和 Python 引擎均须匹配 Intel x86_64。如果任一文件只有 arm64 架构，该行判 FAIL。
 
 ## 5. 验收结论
 
@@ -90,7 +91,7 @@ file /Applications/AlchemyFurnace.app/Contents/MacOS/AlchemyFurnace
 
 **门禁：任一平台未验收（未通过或未执行），RC 不得晋升 stable。** 验收全部通过后，
 由维护者按 `docs/deployment/desktop-release.md` 的发布流程从同一 commit 发布
-v0.1.1（或更高），并同步三平台分别检查更新确认选择正确资产。
+正式版本，并在三种架构上检查更新资产的选择结果。
 
 ## 6. 维护说明
 

@@ -1,6 +1,6 @@
 # 炼丹炉 · Alchemy Furnace
 
-> 让 Agent 不止会回答，也像一个正在与你共同生活的人。
+> 在桌面上创建和使用拥有独特表达方式的道人。
 
 [English](README.md) · [GitHub](https://github.com/mindaxis-ai/alchemy-furnace)
 
@@ -23,6 +23,11 @@
 - **分层会话编排**：每轮对话依次经过语义解析、响应导演、人物回答生成和自然表达优化。小问题会短答，复杂任务才展开；人物性格与金丹能力影响原稿及声音优化，但不参与意图判断和篇幅决策。
 - **终稿保真与安全回退**：Humanizer 按要求清理套话、重复总结、机械排比和客服式收尾，同时保持人物原意与声音。发送前的确定性校验只检查程序可机械证明的项目，包括数字、网址、代码、篇幅和提示词泄漏。
 - **可追溯的合成**：金丹、服丹与融合来源都有明确记录；Go 负责业务编排与缓存，Python 引擎负责结构化合成和模型调用。
+
+- **Skill 安装与调用**：从本地安装 ZIP 到共享技能库，也可以为单个道人导入 `SKILL.md`。启用共享技能后，聊天中使用完整技能名或以 `/skill 技能名` 开头即可按需加载。导入包中的脚本不会执行。
+- **MCP 与分步确认**：连接 Streamable HTTP MCP 服务，为道人授权工具，并将其中一部分映射给指定 Skill。多步任务在对话里逐步展示并确认工具调用。
+- **记忆与资料检索**：按道人管理记忆，导入参考文本后可在回答中引用相关片段。对话内可查看运行摘要并提交反馈。
+- **定时、润色与续跑**：桌面运行时可按本地时区执行一次性或每日任务，外部操作等待确认。输入框的润色保留草稿原语言，符合条件的中断生成可以继续。
 
 ## 对话编排架构
 
@@ -70,39 +75,43 @@
 
 ## 开始使用
 
-从 [GitHub Releases](https://github.com/mindaxis-ai/alchemy-furnace/releases) 下载适合你的桌面安装包：
+从 [GitHub Releases](https://github.com/mindaxis-ai/alchemy-furnace/releases/latest) 下载桌面安装包。项目作者为 [yusanwen-code](https://github.com/yusanwen-code)。
 
-- macOS Apple Silicon（`darwin-arm64`）
-- macOS Intel（`darwin-amd64`）
-- Windows x64（`windows-amd64`）
+| 平台 | 安装包 |
+| --- | --- |
+| macOS Apple Silicon | `AlchemyFurnace-mac-arm64.dmg` |
+| macOS Intel | `AlchemyFurnace-mac-x64.dmg` |
+| Windows x64 | `AlchemyFurnace-Setup.exe` |
 
-启动应用后：
+1. 启动炼丹炉，在「设置」中配置模型提供商、API Key、Base URL 与默认模型。
+2. 在「金丹阁」创建或蒸馏丹方，再用丹方炼出库存金丹。道人服用金丹后获得能力，丹方可继续使用。
+3. 在「道人府」创建道人，按需启用技能、记忆、参考资料或 MCP 工具。
+4. 在「论道」发起单聊或群聊。定时任务和执行结果在道人详情页管理。
 
-1. 在「设置」中配置模型提供商、API Key、Base URL 与默认模型；
-2. 在「金丹阁」创建金丹，或从已有材料蒸馏金丹；
-3. 在「道人府」创建道人，为它选择性格与服用的金丹；
-4. 进入「论道」，开始一场对谈，或邀请多个道人一起围炉。
-
-API Key 会加密保存在本地数据库中。请不要提交 `.env`、导出的配置或日志。
+API Key 加密保存在本地数据库。模型请求发往所配置的服务。升级入口为「设置 → 关于 → 检查更新」。安装、备份和排障见[桌面使用指南](docs/deployment.md)。
 
 ## 本地开发
 
+炼丹炉以 Wails 桌面应用交付。浏览器、Go `serve` 和 Docker Compose 用于开发和诊断。
+
+建议与 CI 使用同一工具链：Go 1.25、Python 3.11（测试）、Node.js 22、pnpm 10.8.1。桌面打包使用 Wails v2.14.0。
+
 ```bash
-make init
-make dev
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.14.0
+make desktop-package PLATFORM=darwin-arm64 VERSION=dev
 make test
-make format
+cd frontend && pnpm lint && pnpm test
 ```
 
-环境要求：Go（见 `backend/go/go.mod`）、Python 3.11+、Node.js 20+、`pnpm`；Docker Desktop 仅用于 PostgreSQL 或完整 Compose 开发栈。
-
-桌面安装包是正式产品形态。Web、`serve` 命令与 Docker Compose 仅保留给开发、诊断和 CI，不作为独立 Web 或移动端产品交付。
+在对应构建环境选择 `darwin-arm64`、`darwin-amd64` 或 `windows-amd64`。安装产物位于 `backend/go/build/dist/`。窗口、导出、Python 启动及升级以 [Wails 桌面验收](docs/deployment/desktop-release.md)为准。
 
 ## 进一步阅读
 
 - [系统架构](docs/architecture.md)
 - [桌面发布流程](docs/deployment/desktop-release.md)
 - [前端说明](docs/frontend.md)
+- [道人使用指南](docs/desktop-agent.md)
+- [内部 API](docs/api.md)
 
 ## 许可证
 
