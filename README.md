@@ -3,7 +3,7 @@
 
   <h1>Alchemy Furnace · 炼丹炉</h1>
 
-  <p>Give agents a vivid sense of personhood.</p>
+  <p>A desktop workspace for building and using Dao Agents.</p>
 
   <p>
     <a href="#why-alchemy-furnace">Why Alchemy Furnace</a> ·
@@ -37,6 +37,11 @@ Alchemy Furnace explores more than a static character sheet. How can an agent de
 - **Orchestrate conversation in layers** — Each turn passes through semantic understanding, response direction, persona-aware generation, and natural language refinement. Small questions stay short. Complex tasks receive more room. Persona and pill capabilities shape drafting and voice refinement, but do not participate in intent analysis or length decisions.
 - **Validate the final reply** — Humanizer removes stock openings, repeated summaries, forced patterns, and customer-service endings while being instructed to preserve the person's meaning and voice. Deterministic checks cover mechanically verifiable invariants such as numbers, URLs, code, response limits, and prompt leakage before any reply is sent.
 - **Keep synthesis traceable** — Pills, bindings, and fusion origins are recorded. Go orchestrates and caches; the Python engine performs structured synthesis and OpenAI-compatible model calls.
+
+- **Install and use Skills** — Import a local Skill ZIP into the shared library or add a `SKILL.md` to a single agent. Enable the shared Skill for an agent, then use its full name in a request or start with `/skill name`. Imported scripts are never executed.
+- **Connect tools and review plans** — Connect a Streamable HTTP MCP server, allow tools per agent, and map a subset to each Skill. Review proposed tool calls step by step in chat.
+- **Use memory and local references** — Manage memories per agent, import reference text for retrieval with citations, and review run summaries and message feedback.
+- **Schedule work and resume chat** — Schedule one-time or daily tasks in your local time while the desktop app is running. External tool actions wait for approval. Polish a draft in its original language or continue a supported interrupted chat run.
 
 ## Conversation orchestration
 
@@ -84,55 +89,35 @@ Alchemy Furnace is a **Wails desktop application**. It runs a Go gateway, Python
 
 ## Get started
 
-Download the desktop package for your platform from [GitHub Releases](https://github.com/mindaxis-ai/alchemy-furnace/releases):
+Download the installer from [GitHub Releases](https://github.com/mindaxis-ai/alchemy-furnace/releases/latest). The project was created by [yusanwen-code](https://github.com/yusanwen-code).
 
-- macOS Apple Silicon (`darwin-arm64`)
-- macOS Intel (`darwin-amd64`)
-- Windows x64 (`windows-amd64`)
+| Platform | Installer |
+| --- | --- |
+| macOS Apple Silicon | `AlchemyFurnace-mac-arm64.dmg` |
+| macOS Intel | `AlchemyFurnace-mac-x64.dmg` |
+| Windows x64 | `AlchemyFurnace-Setup.exe` |
 
-After launch:
+1. Install and open Alchemy Furnace. Go to **Settings** to configure a model provider, API key, base URL, and default model.
+2. Create, distil, or reuse an Elixir Recipe. Craft a Pill from its recipe, then let a Dao Agent consume it to gain an ability.
+3. In the agent's settings, enable Skills and configure memory, reference documents, or MCP tools as needed.
+4. Open a one-to-one chat or a roundtable. Create scheduled tasks and view their results from the agent's detail page.
 
-1. Configure a model provider, API key, base URL, and default model in **Settings**.
-2. Create or distil an Elixir Pill in the **Elixir Pavilion**.
-3. Create a Dao Agent and choose its base personality and pills in the **Daoist Residence**.
-4. Start a dialogue or invite several agents to a roundtable in **Discourse**.
-
-API keys are encrypted in the local database. Do not commit `.env`, exported configurations, or logs.
+The app stores its SQLite database locally and encrypts model API keys. Model calls use the configured provider. To upgrade, open **Settings → About → Check for updates**. See the [desktop guide](docs/deployment.md) for installation, data locations, backups and diagnostics.
 
 ## Local development
 
-### Requirements
+The supported product is the Wails desktop app. The standalone web UI, Go `serve` and Docker Compose are development and diagnostics tools.
 
-- Go (see `backend/go/go.mod`)
-- Python 3.11+ and `pip`
-- Node.js 20+ and `pnpm`
-- Docker Desktop, only when using PostgreSQL or the full Compose development stack
-
-### Quick start
+Use Go 1.25, Python 3.11 for the test environment, Node.js 22, and pnpm 10.8.1 to match CI. Install Wails v2.14.0 for desktop packaging.
 
 ```bash
-make init                 # create .env for development/self-hosting
-make dev                  # start frontend, Go, Python, and check the database
-```
-
-Run services individually when needed:
-
-```bash
-make dev-front
-make dev-go
-make dev-python
-```
-
-### Tests, formatting, and desktop packaging
-
-```bash
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.14.0
+make desktop-package PLATFORM=darwin-arm64 VERSION=dev
 make test
-make format
-make desktop-package PLATFORM=darwin-arm64 VERSION=v0.1.0
-# PLATFORM: darwin-arm64, darwin-amd64, or windows-amd64
+cd frontend && pnpm lint && pnpm test
 ```
 
-The desktop package is the supported product form. The Web UI, `serve` command, and Docker Compose remain available for development, diagnostics, and CI; they are not a separately supported Web or mobile product.
+Choose `darwin-arm64`, `darwin-amd64`, or `windows-amd64` on the matching build environment. Packages are written under `backend/go/build/dist/`. Use [Wails desktop acceptance](docs/deployment/desktop-release.md) to verify window behavior, exports, embedded Python and updates.
 
 ## Repository layout
 
@@ -150,6 +135,8 @@ specs/            Feature specifications and data contracts
 - [System architecture](docs/architecture.md)
 - [Desktop release process](docs/deployment/desktop-release.md)
 - [Frontend notes](docs/frontend.md)
+- [Agent guide](docs/desktop-agent.md)
+- [Internal API](docs/api.md)
 - [中文 README](README.zh.md)
 
 ## License

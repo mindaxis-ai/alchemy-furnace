@@ -1,158 +1,36 @@
-# 系统架构文档
+# 系统架构
 
-## 概述
+炼丹炉是 Wails 桌面应用。Next.js 静态界面嵌入 Go 可执行文件。Go 在本机回环地址上提供页面和 API，并启动随安装包分发的 Python 引擎。SQLite 保存桌面业务数据。
 
-「炼丹炉」现已转型为**金丹化性（Skill-Persona Alchemy）**人格塑造系统。整体为微服务架构，由四个部分组成：前端 React SPA、Go API 网关、Python 语言引擎、PostgreSQL 数据库。通过 Docker Compose 一键编排部署。
-
-金丹是**语言模式/人格特质的结构化技能包**；系统核心是把道人的基础性格与所服金丹合成为统一的系统提示词，再调用 LLM 生成回复。
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                        用户层                                │
-│                  Web 浏览器 / 手机浏览器                      │
-└─────────────────────────┬───────────────────────────────────┘
-                          │ HTTPS
-┌─────────────────────────▼───────────────────────────────────┐
-│                      Nginx 网关（南天门）                     │
-│         静态文件服务 / 反向代理                               │
-│                    端口: 80                                  │
-└──────┬──────────────────────────────┬───────────────────────┘
-       │ /api/v1/*                    │ /
-┌──────▼──────────────┐    ┌─────────▼──────────────────┐
-│    Go API 网关       │    │   React 前端 (静态文件)      │
-│    端口: 8080        │    │   端口: 80 (Nginx 提供)      │
-│                     │    │                            │
-│  ┌───────────────┐  │    │  - 首页                     │
-│  │   REST API    │  │    │  - 道人 (Agents)            │
-│  │   SSE 流式     │  │    │  - 金丹 (Pills)             │
-│  └───────┬───────┘  │    │  - 论道 (Chat)              │
-└──────────┼──────────┘    │  - 设置                     │
-           │               └────────────────────────────┘
-           │ HTTP
-┌──────────▼──────────────────────────────────────────┐
-│           Python 语言引擎（右白虎）                   │
-│           端口: 8000                                │
-│                                                     │
-│  ┌────────────────────┐  ┌────────────────────┐     │
-│  │ 语言模式合成引擎     │  │  对话编排(LangGraph) │     │
-│  │ (结构化合并 +        │  │  (单聊/群聊状态图,   │     │
-│  │  LLM 涌现推导)      │  │   SSE 事件流)      │     │
-│  └────────────────────┘  └────────────────────┘     │
-└─────────────────────────────────────────────────────┘
-           │
-           │ SQL
-┌──────────▼──────────┐
-│    PostgreSQL       │
-│    端口: 5432       │
-│                    │
-│  - dao_agents       │  道人
-│  - elixir_pills     │  金丹（skill_schema）
-│  - agent_pills      │  服用记录（weight / sort_order）
-│  - language_patterns│  语言模式缓存
-│  - chat_sessions    │  会话
-│  - chat_messages    │  消息
-└─────────────────────┘
+```mermaid
+flowchart LR
+    UI["Wails WebView · Next.js"] -->|本机 HTTP 与 SSE| Go["Go · Gin 网关"]
+    Go --> DB[("SQLite")]
+    Go -->|本机 HTTP| Py["Python · FastAPI · LangGraph"]
+    Py --> Model["配置的模型服务"]
+    Go -->|用户确认后的工具调用| MCP["MCP 服务"]
 ```
 
-## 服务说明
+## 模块职责
 
-### 1. 前端 React SPA
+| 模块 | 职责 |
+| --- | --- |
+| [桌面入口](../backend/go/cmd/desktop/main.go) | 应用生命周期、随机回环端口、桌面请求令牌、引擎启动及关停 |
+| [Go 网关](../backend/go/server/http/gateway/web/router.go) | 会话与消息、道人和金丹库存、运行快照、权限校验、Skill 和记忆、MCP 工具提议、文件桥接和更新 |
+| [Python 引擎](../backend/python/app) | LangGraph 对话编排、模型调用、语言模式合成、女娲蒸馏和 Skill 生成 |
+| [Next.js 界面](../frontend) | 设置、金丹阁、道人府、单聊与群聊、任务与运行结果 |
 
-- **技术栈**: React 18 + TypeScript + Tailwind CSS + shadcn/ui
-- **路由**: HashRouter，兼容静态部署
-- **特性**: 响应式设计，一套代码兼容 Web 端和 H5 移动端
-- **页面**: 首页、道人（Agents）、道人详情（AgentDetail）、金丹（Pills）、金丹编辑（PillDetail）、论道（Chat）、设置（Settings）
+Wails 页面请求通过桌面令牌访问 Go API。Go 持久化业务记录，并通过 SSE 将生成事件发给前端。Python 对话图把语义分析、响应预算、人物起草和 Humanizer 编辑串起来。群聊根据用户指令或 Supervisor 结果选择发言者。对话续跑使用已有的运行记录与检查点。
 
-### 2. Go API 网关
+## 丹方和库存
 
-- **技术栈**: Go 1.21 + Gin + GORM + WebSocket + zap
-- **职责**:
-  - 接收前端 HTTP / WebSocket 请求
-  - 业务数据管理（道人、金丹、服用记录、会话、消息）
-  - 语言模式缓存（LanguagePattern）的读取与失效管理
-  - 调用 Python 语言引擎（合成 / 对话编排）
-  - SSE 流式对话：传输适配层，编排/事件映射/持久化全权委托服务层（LangGraph 权威路径）
-- **架构模式**: 分层架构（handler → service → dao）
+丹方可重复炼制，也可创建新版本。每枚库存金丹记录来源版本；服用后库存被消耗，道人获得独立能力记录。移除能力不返还库存。融合走预览和确认两阶段，确认时才扣除材料。旧数据迁移见[金丹库存迁移](operations/pill-inventory-upgrade.md)。
 
-### 3. Python 语言引擎
+## Agent 上下文和执行
 
-- **技术栈**: FastAPI + OpenAI SDK + httpx
-- **职责**:
-  - **语言模式合成**：将道人基础性格与所服金丹的 skill_schema 按权重/顺序做结构化合并（加权 blending、去重、冲突检测），再用一次 LLM 调用推导融合后的"丹性"与涌现规则，生成最终系统提示词
-  - **对话编排（LangGraph）**：单聊/群聊对话由 LangGraph 状态图权威编排（发言顺序、@ 提及、记忆提案、轮次收束、沉默处理），经 SSE 向 Go 网关推送事件流（chunk/speaker_start/speaker_done/turn_done/done/error）；run 可中断后续跑
-  - **非流式补全**：`/chat/completions` 保留非流式对话（自动命名等场景）
-  - **试丹预览**：对临时组合执行同样的合成与对话流程，不落库
+- 对话上下文包含人物设定、能力、近期消息、所属道人记忆，以及当前请求匹配的技能和本地参考片段。技能正文与工具结果有体积限制。
+- 共享 Skill 通过安装与道人授权生效。ZIP 中的脚本不执行。Go 在 MCP 提议和执行阶段检查道人与技能的工具授权。
+- 多步工具任务依次提出需要确认的调用，并将已批准的结果交给后续步骤。定时任务使用独立会话保存执行结果，外部操作进入待确认。
+- 本地运行摘要记录步骤、耗时和失败原因。用户反馈绑定当前会话的助手消息。参见[回归评估](agent-evaluation.md)。
 
-### 4. 数据存储
-
-| 存储 | 用途 | 数据 |
-|------|------|------|
-| PostgreSQL | 业务数据 | 道人、金丹、服用记录、语言模式缓存、会话、消息 |
-
-## 数据模型
-
-| 实体 | 表 | 说明 |
-|------|----|----|
-| DaoAgent | `dao_agents` | 道人：基础 AI 人格（名称、性格、模型、状态） |
-| ElixirPill | `elixir_pills` | 金丹：`skill_schema`(JSONB) + tags/author/version/is_builtin |
-| AgentPill | `agent_pills` | 服用记录：道人与金丹的多对多关系，含 `weight`(0-10) 与 `sort_order` |
-| LanguagePattern | `language_patterns` | 语言模式缓存：合成后的系统提示词、涌现规则、冲突、来源指纹 |
-| ChatSession | `chat_sessions` | 对话会话 |
-| ChatMessage | `chat_messages` | 对话消息（`sources` 字段废弃，保留为空） |
-| ChatRun | `chat_runs` | 一轮对话编排的 run 生命周期（pending/running/completed/failed/interrupted/cancelled），中断后可经 resume 续跑 |
-
-详细字段见 [specs/001-skill-persona-alchemy-pivot/data-model.md](../specs/001-skill-persona-alchemy-pivot/data-model.md)。
-
-## 核心流程
-
-### 金丹化性（语言模式合成）
-
-```
-用户请求（论道 / 试丹）
-    │
-    ▼
-Go API:
-  1. 取道人基础性格 + 已服用金丹（按 sort_order 排序，携带 weight）
-  2. 计算来源指纹（personality + pills + weights 的 hash）
-  3. 查询 language_patterns 缓存：
-     - 指纹一致且 is_valid → 直接使用缓存的系统提示词
-     - 否则 → 调用 Python 合成引擎
-    │
-    ▼ HTTP
-Python 语言引擎:
-  1. 结构化合并：按权重折中表达 DNA（句式长度、正式程度等），
-     合并/去重心智模型、决策启发式、禁忌、诚实边界
-  2. 冲突检测：维度严重冲突时标记为「丹性相冲」（inner_tensions）
-  3. LLM 涌现推导：一次 LLM 调用提炼融合后的"丹性"与涌现规则
-  4. 返回合成系统提示词 + emergence_rules + inner_tensions
-    │
-    ▼
-Go API:
-  4. 写入/更新 language_patterns 缓存
-  5. 单聊/群聊：服务层组装编排请求（会话/成员/记忆快照/按请求解析的凭证），
-     委托 Python LangGraph 状态图执行一轮 run（chat_runs 落库）
-  6. Python 经 SSE 推送事件流，Go 映射为公共事件契约
-     （accepted/chunk/speaker_start/speaker_done/turn_done/title/done/error）转发前端并落库
-  7. 中断的 run（interrupted）可经 POST /chat/runs/:run_id/resume 续跑
-```
-
-### 缓存失效规则
-
-以下任一变更会使道人的 LanguagePattern 缓存失效（`is_valid=false` 或删除），下次对话时重新合成：
-
-- 道人基础性格（personality）被修改
-- 服用记录变化：绑定、解绑金丹，或调整 weight / sort_order
-- 任一已服用金丹的 `skill_schema` 被更新
-
-缓存通过 `source_fingerprint`（personality + 排序后的 pills + weights 的 SHA256）判断是否命中。
-
-## 技术选型理由
-
-| 技术 | 选型理由 |
-|------|---------|
-| React + TS | 组件化开发，类型安全，生态丰富 |
-| Go | 高并发，编译型，资源占用低，适合 API 网关 |
-| Python + FastAPI | AI/LLM 生态成熟，适合合成引擎与模型调用 |
-| PostgreSQL | 成熟稳定，JSONB 适合存储 skill_schema |
-| Nginx | 高性能静态文件服务，反向代理 |
-| Docker Compose | 一键编排，环境隔离，易于部署 |
+细节入口：[内部 API](api.md)、[前端开发](frontend.md)、[女娲蒸馏](architecture/nuwa-integration.md)、[桌面发布](deployment/desktop-release.md)。

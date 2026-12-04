@@ -1,10 +1,8 @@
-# 待解决问题清单
+# 历史问题与排查记录
 
-最后更新：2026-08-30
+以下保留 2026 年早期桌面开发的问题、处理方案和当时的验收结论。当前功能和安装说明见 [README](../README.zh.md)，当前发布验收见[桌面平台矩阵](deployment/desktop-platform-test-matrix.md)。女娲资料源与失败语义见[蒸馏说明](architecture/nuwa-integration.md)。
 
-本文件记录当前已确认但尚未完成的工作。完成某项后，应在本文件中更新状态、验收结果和对应提交，不要直接删除记录。
-
-## 状态总览
+## 当时的状态
 
 | 编号 | 问题 | 状态 | 是否已有方案 |
 |---|---|---|---|
@@ -441,7 +439,7 @@ interface UserTurnConstraints {
 - error 状态安全显示错误文本，不提供无效的假重试操作。
 - reduced-motion、macOS 和 Windows WebView2 行为保持可用。
 
-## 推荐处理顺序
+## 当时的处理顺序
 
 统一入口：[全部待解决问题实施索引](superpowers/plans/2026-08-28-all-pending-issues-implementation-index.md)。
 
