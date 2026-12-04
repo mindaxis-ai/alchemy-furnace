@@ -81,7 +81,7 @@ func revealCommand(path string) (*exec.Cmd, error) {
 	}
 	switch runtime.GOOS {
 	case "darwin":
-		return exec.Command("open", "-R", clean), nil
+		return exec.Command("/usr/bin/open", "-R", clean), nil
 	case "windows":
 		return exec.Command("explorer", "/select,", clean), nil
 	default:

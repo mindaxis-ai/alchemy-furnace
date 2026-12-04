@@ -114,14 +114,20 @@ func TestRevealExportPath_CommandForExistingFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveExportBytes: %v", err)
 	}
+	if runtime.GOOS == "darwin" {
+		fakeBin := t.TempDir()
+		if err := os.WriteFile(filepath.Join(fakeBin, "open"), []byte("#!/bin/sh\nexit 99\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
 	cmd, err := revealCommand(saved)
 	if err != nil {
 		t.Fatalf("revealCommand: %v", err)
 	}
 	if runtime.GOOS == "darwin" {
-		// exec.Command 会解析 PATH,cmd.Path 是绝对路径,只断言 Args
-		if len(cmd.Args) != 3 || cmd.Args[0] != "open" || cmd.Args[1] != "-R" || cmd.Args[2] != saved {
-			t.Fatalf("cmd = %v, want open -R %s", cmd.Args, saved)
+		if cmd.Path != "/usr/bin/open" || len(cmd.Args) != 3 || cmd.Args[1] != "-R" || cmd.Args[2] != saved {
+			t.Fatalf("cmd = %v, want /usr/bin/open -R %s", cmd.Args, saved)
 		}
 	}
 	if runtime.GOOS == "windows" {
