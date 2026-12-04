@@ -41,7 +41,7 @@ func OpenExternalURL(raw string) error {
 	}
 	switch runtime.GOOS {
 	case "darwin":
-		return exec.Command("open", raw).Run()
+		return exec.Command("/usr/bin/open", raw).Run()
 	case "windows":
 		return exec.Command("rundll32", "url.dll,FileProtocolHandler", raw).Run()
 	default:
