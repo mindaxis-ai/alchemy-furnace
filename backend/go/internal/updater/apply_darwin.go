@@ -141,6 +141,6 @@ func ApplyAndRestart(ctx context.Context, zipPath string) error {
 	}
 
 	// 父进程退出,让 swap 脚本接管
-	os.Exit(0)
+	exitForRestart(ctx, os.Exit)
 	return nil
 }

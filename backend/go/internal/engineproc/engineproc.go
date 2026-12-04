@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/alchemy-furnace/server/internal/configuration"
@@ -122,14 +123,18 @@ func Start(ctx context.Context) (baseURL string, stop func(), err error) {
 			_ = pythonLog.Close()
 			continue // 端口竞争等,换端口重试
 		}
+		stop := sync.OnceFunc(func() {
+			killProcGroup(cmd)
+			_ = cmd.Wait()
+			_ = pythonLog.Close()
+		})
 		baseURL = fmt.Sprintf("http://127.0.0.1:%d", port)
 		if err = waitHealthy(ctx, baseURL, 30*time.Second); err == nil {
 			configuration.Configuration.PythonEngine.BaseURL = baseURL
 			engineendpoint.Set(baseURL)
-			return baseURL, func() { killProcGroup(cmd); _ = pythonLog.Close() }, nil
+			return baseURL, stop, nil
 		}
-		killProcGroup(cmd)
-		_ = pythonLog.Close()
+		stop()
 	}
 	return "", nil, fmt.Errorf("Python 引擎启动失败(重试 3 次): %w", err)
 }
