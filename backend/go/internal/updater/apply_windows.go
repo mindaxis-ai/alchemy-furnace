@@ -26,6 +26,6 @@ func ApplyAndRestart(ctx context.Context, setupExe string) error {
 		return fmt.Errorf("updater: 启动安装器失败: %w", err)
 	}
 	// 主进程退出,让出文件句柄
-	exitForRestart(ctx, os.Exit)
+	os.Exit(0)
 	return nil
 }
