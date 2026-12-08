@@ -13,7 +13,7 @@
     <a href="#local-development">Development</a>
   </p>
 
-  <p><a href="README.zh.md">中文</a> · <a href="https://github.com/mindaxis-ai/alchemy-furnace">GitHub</a></p>
+  <p><a href="README.zh.md">中文</a> · <a href="https://mindaxis-ai.pages.dev/alchemy-furnace/">Website</a> · <a href="https://github.com/mindaxis-ai/alchemy-furnace">GitHub</a></p>
 </div>
 
 ---

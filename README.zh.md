@@ -2,7 +2,7 @@
 
 > 在桌面上创建和使用拥有独特表达方式的道人。
 
-[English](README.md) · [GitHub](https://github.com/mindaxis-ai/alchemy-furnace)
+[English](README.md) · [官网](https://mindaxis-ai.pages.dev/alchemy-furnace/) · [GitHub](https://github.com/mindaxis-ai/alchemy-furnace)
 
 ## 为什么是炼丹炉
 
