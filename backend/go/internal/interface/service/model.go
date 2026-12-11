@@ -9,9 +9,9 @@ import (
 	"github.com/google/uuid"
 )
 
-// FusionModelConfig 已配置的融合专用模型详情(供 /fusion 页面 banner 展示)
+// FusionModelConfig 未指定模型时可用于融合的首个模型
 type FusionModelConfig struct {
-	Configured          bool   `json:"configured"`            // 是否有 is_fusion=true 且 is_enabled=true 的模型
+	Configured          bool   `json:"configured"`            // 是否有可用模型
 	ModelName           string `json:"model_name"`            // API 调用模型名
 	ModelDisplayName    string `json:"model_display_name"`    // 显示名
 	ProviderName        string `json:"provider_name"`         // 供应商标识
@@ -35,7 +35,7 @@ type Model interface {
 	// DeleteModel 按 UUID 删除模型;被道人引用时返回 ErrorConflictWithData(409, referenced_by)
 	DeleteModel(ctx context.Context, uid uuid.UUID) errors.Error
 
-	// Options 已启用供应商下的已启用模型精简列表(道人表单下拉)
+	// Options 已启用供应商下的已启用模型精简列表
 	Options(ctx context.Context) ([]model.LLMModelOption, errors.Error)
 
 	// ResolveCredentials 解析对话模型调用凭证(两级: model -> provider -> 解密);name 空时取默认模型
@@ -44,12 +44,12 @@ type Model interface {
 	// ResolveDefaultCredentials 解析默认模型凭证;无默认模型时回退环境变量配置
 	ResolveDefaultCredentials(ctx context.Context) (*credential.ModelCredentials, errors.Error)
 
-	// ResolveSynthesisCredentials 解析合成专用模型凭证;无则回退默认模型
+	// ResolveSynthesisCredentials 解析合成流程的可用模型凭证
 	ResolveSynthesisCredentials(ctx context.Context) (*credential.ModelCredentials, errors.Error)
 
-	// ResolveFusionCredentials 解析金丹融合专用模型凭证;无则返回明确错误(不兜底道人默认)
+	// ResolveFusionCredentials 解析未指定模型时的融合凭证
 	ResolveFusionCredentials(ctx context.Context) (*credential.ModelCredentials, errors.Error)
 
-	// GetFusionModelConfig 返回当前已配置的融合专用模型详情(供 /fusion 页 banner);未配置返回 nil
+	// GetFusionModelConfig 返回未指定模型时可用于融合的首个模型
 	GetFusionModelConfig(ctx context.Context) (*FusionModelConfig, errors.Error)
 }

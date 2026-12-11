@@ -18,13 +18,35 @@ func NewModelDao() *ModelDao {
 	return &ModelDao{}
 }
 
+// enabledModelsQuery is the shared eligibility rule for model selection and implicit calls.
+func enabledModelsQuery(ctx context.Context) *gorm.DB {
+	return GetDB().WithContext(ctx).Table("llm_models").
+		Joins("JOIN llm_providers ON llm_providers.llm_provider_id = llm_models.provider_id").
+		Where("llm_models.is_enabled AND llm_providers.is_enabled").
+		Where("llm_models.deleted_at IS NULL AND llm_providers.deleted_at IS NULL")
+}
+
+const enabledModelOrder = "llm_providers.sort_order ASC, llm_providers.llm_provider_id ASC, llm_models.sort_order ASC, llm_models.llm_model_id ASC"
+
+// TakeFirstEnabled selects the first model in the same order as the enabled options.
+func (d *ModelDao) TakeFirstEnabled(ctx context.Context) (*model.LLMModel, errors.Error) {
+	var m model.LLMModel
+	err := enabledModelsQuery(ctx).Select("llm_models.*").Preload("Provider").
+		Order(enabledModelOrder).Take(&m).Error
+	if err == gorm.ErrRecordNotFound {
+		return nil, errors.ErrorRecordNotFound("dao.model.take_first_enabled")
+	}
+	if err != nil {
+		return nil, errors.ErrorServerInternalError("dao.model.take_first_enabled")
+	}
+	return &m, nil
+}
+
 // CountEnabledModelByName 统计「已启用供应商下的已启用模型」中指定模型名的数量
 // llm_models.provider_id 为供应商业务键文本(011),JOIN 按 llm_providers.llm_provider_id 匹配
 func (d *ModelDao) CountEnabledModelByName(ctx context.Context, name string) (int64, errors.Error) {
 	var count int64
-	if err := GetDB().WithContext(ctx).Table("llm_models").
-		Joins("JOIN llm_providers ON llm_providers.llm_provider_id = llm_models.provider_id").
-		Where("llm_models.name = ? AND llm_models.is_enabled = ? AND llm_providers.is_enabled = ?", name, true, true).
+	if err := enabledModelsQuery(ctx).Where("llm_models.name = ?", name).
 		Count(&count).Error; err != nil {
 		return 0, errors.ErrorServerInternalError("dao.model.count_enabled_by_name")
 	}
@@ -103,7 +125,15 @@ func (d *ModelDao) SaveModel(ctx context.Context, m *model.LLMModel) errors.Erro
 				return err
 			}
 		}
-		return tx.Create(m).Error
+		// GORM applies the schema default to a zero-value bool on create.
+		enabled := m.IsEnabled
+		if err := tx.Create(m).Error; err != nil {
+			return err
+		}
+		if !enabled {
+			return tx.Model(m).UpdateColumn("is_enabled", false).Error
+		}
+		return nil
 	}); err != nil {
 		return errors.ErrorServerInternalError("dao.model.save")
 	}
@@ -234,34 +264,13 @@ func (d *ModelDao) TakeFusionEnabled(ctx context.Context) (*model.LLMModel, erro
 	return &m, nil
 }
 
-// FindEnabledOptions 已启用供应商下的已启用模型精简列表(供道人表单下拉)
+// FindEnabledOptions returns the models offered by selection controls.
 func (d *ModelDao) FindEnabledOptions(ctx context.Context) ([]model.LLMModelOption, errors.Error) {
-	type optionRow struct {
-		Name                string
-		DisplayName         string
-		IsDefault           bool
-		ProviderName        string
-		ProviderDisplayName string
-	}
-	var rows []optionRow
-	if err := GetDB().WithContext(ctx).Table("llm_models").
-		Select("llm_models.name, llm_models.display_name, llm_models.is_default, llm_providers.name AS provider_name, llm_providers.display_name AS provider_display_name").
-		Joins("JOIN llm_providers ON llm_providers.llm_provider_id = llm_models.provider_id").
-		Where("llm_models.is_enabled = ? AND llm_providers.is_enabled = ?", true, true).
-		Order("llm_providers.sort_order ASC, llm_providers.llm_provider_id ASC, llm_models.sort_order ASC, llm_models.llm_model_id ASC").
-		Scan(&rows).Error; err != nil {
+	options := make([]model.LLMModelOption, 0)
+	if err := enabledModelsQuery(ctx).
+		Select("llm_models.llm_model_id AS id, llm_models.name, llm_models.display_name, llm_models.is_default, llm_providers.name AS provider_name, llm_providers.display_name AS provider_display_name").
+		Order(enabledModelOrder).Scan(&options).Error; err != nil {
 		return nil, errors.ErrorServerInternalError("dao.model.find_enabled_options")
-	}
-
-	options := make([]model.LLMModelOption, 0, len(rows))
-	for _, r := range rows {
-		options = append(options, model.LLMModelOption{
-			Name:                r.Name,
-			DisplayName:         r.DisplayName,
-			ProviderName:        r.ProviderName,
-			ProviderDisplayName: r.ProviderDisplayName,
-			IsDefault:           r.IsDefault,
-		})
 	}
 	return options, nil
 }

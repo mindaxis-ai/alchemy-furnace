@@ -117,13 +117,13 @@ export type UpdateModelRequest = Partial<CreateModelRequest>
 
 /** 道人表单下拉用的精简模型选项（003 新增供应商信息） */
 export interface ModelOption {
+  id: string
   name: string
   display_name: string
   /** 所属供应商标识 */
   provider_name: string
   /** 所属供应商显示名 */
   provider_display_name: string
-  is_default: boolean
 }
 
 /** 连接测试结果 */
@@ -211,7 +211,7 @@ export function deleteModel(id: string): Promise<void> {
 }
 
 /**
- * 获取已启用供应商下的启用模型精简列表（道人表单下拉用）
+ * 获取已启用供应商下的启用模型精简列表（供模型选择控件使用）
  */
 export function options(): Promise<ModelOption[]> {
   return get<ModelOption[]>('/models/options')

@@ -795,12 +795,15 @@ export default function AgentDetailPage({ agentId }: AgentDetailPageProps) {
       fetchAgent(agentId)
       loadEffects()
     }
+  }, [agentId, fetchAgent, loadEffects])
+
+  useEffect(() => {
     let cancelled = false
     modelService
       .options()
       .then(opts => {
         if (cancelled) return
-        setModelOptions([...opts].sort((a, b) => Number(b.is_default) - Number(a.is_default)))
+        setModelOptions(opts)
       })
       .catch(() => {
         // 模型选项加载失败:保留下拉空态提示,不做失效判定
@@ -808,7 +811,7 @@ export default function AgentDetailPage({ agentId }: AgentDetailPageProps) {
     return () => {
       cancelled = true
     }
-  }, [agentId, fetchAgent, loadEffects])
+  }, [agentId, flow.mode])
 
   /** 模型失效判定:选项已成功加载且当前模型不在启用列表中 */
   const isModelInvalid = (modelName: string) =>
@@ -1402,7 +1405,7 @@ export default function AgentDetailPage({ agentId }: AgentDetailPageProps) {
                 >
                   {/* 当前失效模型作为警告项保留展示,不静默丢弃 */}
                   {modelMissing && (
-                    <option value={draft.model_name}>
+                    <option value={draft.model_name} disabled>
                       {draft.model_name}
                       {t('editor.modelInvalidSuffix')}
                     </option>
@@ -1410,7 +1413,6 @@ export default function AgentDetailPage({ agentId }: AgentDetailPageProps) {
                   {selectOptions.map(m => (
                     <option key={`${m.provider_name}/${m.name}`} value={m.name}>
                       {m.display_name || m.name}（{m.provider_display_name || m.provider_name}）
-                      {m.is_default ? ` · ${t('editor.defaultBadge')}` : ''}
                     </option>
                   ))}
                 </select>

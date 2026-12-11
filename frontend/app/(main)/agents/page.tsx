@@ -48,6 +48,7 @@ export default function AgentsPage() {
   const [avatar, setAvatar] = useState('')
   const [avatarError, setAvatarError] = useState<AvatarSourceError | null>(null)
   const [modelOptions, setModelOptions] = useState<ModelOption[]>([])
+  const [modelOptionsLoading, setModelOptionsLoading] = useState(false)
   const [modelName, setModelName] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('active')
@@ -59,24 +60,33 @@ export default function AgentsPage() {
     fetchAgents(paramsFor(statusFilter))
   }, [fetchAgents, statusFilter])
 
-  // 加载已启用模型选项（默认模型排在首位并作为默认选择）
+  // 每次打开创建表单都刷新启用模型列表。
   useEffect(() => {
+    if (!showCreate) return
     let cancelled = false
     modelService.options()
       .then(opts => {
         if (cancelled) return
-        const sorted = [...opts].sort((a, b) => Number(b.is_default) - Number(a.is_default))
-        setModelOptions(sorted)
-        const def = sorted.find(o => o.is_default) || sorted[0]
-        if (def) setModelName(prev => prev || def.name)
+        setModelOptions(opts)
+        setModelName(prev => opts.some(model => model.name === prev) ? prev : opts[0]?.name ?? '')
       })
       .catch(() => {
-        // 模型选项加载失败时保留下拉为空态提示
+        if (!cancelled) setModelOptions([])
+      })
+      .finally(() => {
+        if (!cancelled) setModelOptionsLoading(false)
       })
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [showCreate])
+
+  const openCreate = () => {
+    setModelOptionsLoading(true)
+    setShowCreate(true)
+  }
+
+  const hasSelectedModel = !modelOptionsLoading && modelOptions.some(model => model.name === modelName)
 
   /** 创建道人 */
   const handleCreate = async (e: React.FormEvent) => {
@@ -89,10 +99,10 @@ export default function AgentsPage() {
       return
     }
     setAvatarError(null)
-    if (!name.trim()) return
+    if (!name.trim() || !hasSelectedModel) return
     const agent = await addAgent({
       name: name.trim(),
-      model_name: modelName || undefined,
+      model_name: modelName,
       personality: personality.trim() || undefined,
       avatar: trimmedAvatar || undefined,
     })
@@ -101,8 +111,7 @@ export default function AgentsPage() {
       setName('')
       setPersonality('')
       setAvatar('')
-      const def = modelOptions.find(o => o.is_default) || modelOptions[0]
-      setModelName(def?.name || '')
+      setModelName('')
     }
   }
 
@@ -149,7 +158,7 @@ export default function AgentsPage() {
         </div>
 
         <button
-          onClick={() => setShowCreate(true)}
+          onClick={openCreate}
           className="dao-btn-primary self-start whitespace-nowrap"
         >
           <Plus className="w-4 h-4" />
@@ -284,7 +293,9 @@ export default function AgentsPage() {
                   <Cpu className="w-3.5 h-3.5" />
                   {t('modal.modelLabel')}
                 </label>
-                {modelOptions.length === 0 ? (
+                {modelOptionsLoading ? (
+                  <p role="status" className="text-xs text-muted-foreground">{t('modal.modelLoading')}</p>
+                ) : modelOptions.length === 0 ? (
                   <p className="text-xs text-muted-foreground bg-muted border border-border/70 rounded-lg px-3 py-2.5">
                     {t('modal.modelEmpty')}
                     <Link href="/settings" className="text-gold hover:text-gold/80 mx-1 whitespace-nowrap">
@@ -300,7 +311,7 @@ export default function AgentsPage() {
                   >
                     {modelOptions.map(model => (
                       <option key={`${model.provider_name}/${model.name}`} value={model.name}>
-                        {model.display_name || model.name}（{model.provider_display_name || model.provider_name}）{model.is_default ? ` · ${t('modal.defaultBadge')}` : ''}
+                        {model.display_name || model.name}（{model.provider_display_name || model.provider_name}）
                       </option>
                     ))}
                   </select>
@@ -317,7 +328,7 @@ export default function AgentsPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={!name.trim() || state.loading}
+                  disabled={!name.trim() || !hasSelectedModel || state.loading}
                   className="dao-btn-primary flex-1 disabled:opacity-50 whitespace-nowrap"
                 >
                   {state.loading ? (
@@ -374,7 +385,7 @@ export default function AgentsPage() {
             </p>
           )}
           {!searchQuery && statusFilter === 'active' && (
-            <button onClick={() => setShowCreate(true)} className="dao-btn-primary whitespace-nowrap">
+            <button onClick={openCreate} className="dao-btn-primary whitespace-nowrap">
               <Plus className="w-4 h-4" />
               {t('create')}
             </button>

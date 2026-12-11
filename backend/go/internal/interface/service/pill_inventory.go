@@ -65,6 +65,7 @@ type ConsumePillRequest struct {
 
 // PreviewFusionRequest 融合预览请求（任务 4 实现）
 type PreviewFusionRequest struct {
+	ModelID           uuid.UUID
 	ItemIDs           []uuid.UUID
 	ExcludeOperatorID string
 }

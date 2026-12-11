@@ -18,6 +18,8 @@ const doubles = vi.hoisted(() => ({
   stopStream: vi.fn(),
   fetchAgents: vi.fn(),
   listProviders: vi.fn(),
+  isDesktop: vi.fn(),
+  put: vi.fn(),
   agents: [] as Agent[],
   userProfile: null as UserProfile | null,
 }))
@@ -50,7 +52,8 @@ vi.mock('@/services/modelService', () => ({
 
 vi.mock('@/services/api', () => ({
   notifyDesktop: vi.fn(),
-  isDesktop: () => false,
+  isDesktop: doubles.isDesktop,
+  put: doubles.put,
 }))
 
 vi.mock('@/contexts/AgentContext', () => ({
@@ -152,6 +155,31 @@ describe('recoverable chat history and streaming', () => {
       handlers.onDone()
     })
     Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  it('keeps one feedback row through hover and updates the selected rating', async () => {
+    const user = userEvent.setup()
+    const id = '99999999-9999-4999-8999-999999999999'
+    doubles.isDesktop.mockReturnValue(true)
+    doubles.put.mockResolvedValue(undefined)
+    doubles.getMessages.mockResolvedValue({
+      list: [{ id, role: 'assistant', content: 'Feedback target', created_at: '2026-08-20T00:00:00Z' }],
+      total: 1,
+    })
+    renderSession(singleSession.id)
+
+    const message = await screen.findByText('Feedback target')
+    const helpful = screen.getByRole('button', { name: 'helpful' })
+    const footer = helpful.parentElement
+    expect(footer?.querySelector('time')).toBeInTheDocument()
+
+    await user.hover(message)
+    expect(screen.getByRole('button', { name: 'helpful' }).parentElement).toBe(footer)
+    await user.click(helpful)
+    expect(doubles.put).toHaveBeenCalledWith(`/chat/sessions/${singleSession.id}/messages/${id}/feedback`, { rating: 1 })
+    expect(helpful).toHaveAttribute('aria-pressed', 'true')
+    await user.unhover(helpful)
+    expect(screen.getByRole('button', { name: 'notHelpful' }).parentElement).toBe(footer)
   })
 
   it('uses the daoist model without showing a composer model selector', async () => {

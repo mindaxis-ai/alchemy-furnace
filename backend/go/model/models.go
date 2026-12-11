@@ -397,8 +397,9 @@ func (j *JSONList) Scan(value interface{}) error {
 
 // ---------- 模型管理 DTO ----------
 
-// LLMModelOption 道人表单下拉用的精简模型项
+// LLMModelOption 模型选择控件使用的精简模型项
 type LLMModelOption struct {
+	ID                  string `json:"id"`
 	Name                string `json:"name"`
 	DisplayName         string `json:"display_name"`
 	ProviderName        string `json:"provider_name"`         // 所属供应商标识
