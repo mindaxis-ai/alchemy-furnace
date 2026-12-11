@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import FusionPage from '@/app/(main)/fusion/page'
 import { ApiError } from '@/services/api'
 import type { FusionPreview, PillItemListItem } from '@/services/types'
-import type { SystemConfig } from '@/services/systemService'
+import type { ModelOption } from '@/services/modelService'
 
 const td = vi.hoisted(() => ({
   push: vi.fn(),
@@ -13,10 +13,7 @@ const td = vi.hoisted(() => ({
   previewFusion: vi.fn(),
   confirmFusion: vi.fn(),
   getOperation: vi.fn(),
-  listProviders: vi.fn(),
-  listModels: vi.fn(),
-  updateModel: vi.fn(),
-  getSystemConfig: vi.fn(),
+  options: vi.fn(),
 }))
 
 vi.mock('next/navigation', () => ({
@@ -61,13 +58,7 @@ vi.mock('@/services/pillInventoryService', () => ({
 }))
 
 vi.mock('@/services/modelService', () => ({
-  listProviders: td.listProviders,
-  listModels: td.listModels,
-  updateModel: td.updateModel,
-}))
-
-vi.mock('@/services/systemService', () => ({
-  getSystemConfig: td.getSystemConfig,
+  options: td.options,
 }))
 
 // 炉火动画内部是 canvas,jsdom 跑不了;替换为桩
@@ -100,20 +91,22 @@ const preview: FusionPreview = {
   degraded: false,
 }
 
-const configuredConfig: SystemConfig = {
-  version: '1.0.0',
-  models: [],
-  default_model: 'm',
-  synthesis_model: 'm',
-  fusion_model: 'm',
-  fusion_model_info: {
-    configured: true,
-    model_name: 'gpt-fusion',
-    model_display_name: 'FusionModel X',
+const fusionModels: ModelOption[] = [
+  {
+    id: '11111111-1111-4111-8111-111111111111',
+    name: 'gpt-fusion',
+    display_name: 'FusionModel X',
     provider_name: 'openai',
     provider_display_name: 'OpenAI',
   },
-}
+  {
+    id: '22222222-2222-4222-8222-222222222222',
+    name: 'gpt-fusion',
+    display_name: 'FusionModel Y',
+    provider_name: 'custom',
+    provider_display_name: 'Custom',
+  },
+]
 
 /** 选择材料并开始融合（预览），等预览弹窗出现 */
 async function selectTwoAndFuse(user: ReturnType<typeof userEvent.setup>) {
@@ -143,8 +136,7 @@ describe('FusionPage 融合炉（两阶段：预览不消耗 → 确认原子消
       total: 2,
       items: [poolItem(ITEM_A, '文言文丹'), poolItem(ITEM_B, '俳句丹')],
     })
-    td.listProviders.mockResolvedValue({ list: [{ id: 'p1' }], total: 1 })
-    td.getSystemConfig.mockResolvedValue(configuredConfig)
+    td.options.mockResolvedValue(fusionModels)
     td.previewFusion.mockResolvedValue(preview)
   })
 
@@ -160,10 +152,10 @@ describe('FusionPage 融合炉（两阶段：预览不消耗 → 确认原子消
   })
 
   it('未配置融合模型时展示醒目警告', async () => {
-    td.getSystemConfig.mockRejectedValue(new Error('config unavailable'))
+    td.options.mockResolvedValue([])
     render(<FusionPage />)
 
-    expect(await screen.findByText('尚未配置金丹融合专用模型')).toBeInTheDocument()
+    expect(await screen.findByText('暂无已启用的模型')).toBeInTheDocument()
   })
 
   it('材料池支持分页：加载更多追加下一页，加载完按钮消失', async () => {
@@ -190,9 +182,24 @@ describe('FusionPage 融合炉（两阶段：预览不消耗 → 确认原子消
     await selectTwoAndFuse(user)
 
     expect(td.previewFusion).toHaveBeenCalledTimes(1)
-    expect(td.previewFusion).toHaveBeenCalledWith([ITEM_A, ITEM_B])
+    expect(td.previewFusion).toHaveBeenCalledWith([ITEM_A, ITEM_B], fusionModels[0].id)
     // 预览不消耗：材料仍在融合槽中（移除按钮可点）
     expect(screen.getByRole('button', { name: 'remove 文言文丹' })).toBeInTheDocument()
+  })
+
+  it('打开选择器刷新启用列表，按所选模型 UUID 进行融合', async () => {
+    const user = userEvent.setup()
+    td.options.mockResolvedValueOnce(fusionModels).mockResolvedValueOnce([fusionModels[1]])
+    render(<FusionPage />)
+
+    await screen.findByText('FusionModel X')
+    await user.click(screen.getByRole('button', { name: '更换' }))
+    await user.click(await screen.findByRole('button', { name: /FusionModel Y/ }))
+
+    expect(screen.queryByText('FusionModel X')).toBeNull()
+    expect(td.options).toHaveBeenCalledTimes(2)
+    await selectTwoAndFuse(user)
+    expect(td.previewFusion).toHaveBeenCalledWith([ITEM_A, ITEM_B], fusionModels[1].id)
   })
 
   it('预览后保存只调 confirm', async () => {

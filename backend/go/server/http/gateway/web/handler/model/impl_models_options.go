@@ -6,7 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Options 已启用供应商下的已启用模型精简列表(含供应商显示名),供道人表单下拉使用
+// Options 已启用供应商下的已启用模型精简列表(含供应商显示名),供模型选择控件使用
 // GET /api/v1/models/options
 func (cls *Model) Options(c *gin.Context) (response.Code, any, error) {
 	options, err := cls.model.Options(contextutil.NewContextWithGin(c))

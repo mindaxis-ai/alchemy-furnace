@@ -47,6 +47,7 @@ export function ChatMessage({ message, streaming = false, members, onRetry }: Ch
   const [feedbackError, setFeedbackError] = useState(false)
   const avatarAnchorRef = useRef<HTMLButtonElement>(null)
 
+  const feedbackButtonClass = 'whitespace-nowrap rounded px-1.5 py-0.5 text-muted-foreground hover:bg-secondary hover:text-foreground aria-pressed:bg-secondary aria-pressed:text-foreground focus-visible:outline-2 focus-visible:outline-gold disabled:opacity-60'
   const isUser = message.role === 'user'
   const createdAt = useMemo(() => {
     const date = new Date(message.created_at)
@@ -72,6 +73,8 @@ export function ChatMessage({ message, streaming = false, members, onRetry }: Ch
   const { state: agentState } = useAgent()
   const { state: chatState, continueRun } = useChat()
   const sessionId = chatState.currentSession?.id
+  const canRate = isDesktop() && sessionId && message.role === 'assistant' && !streaming && !message.incomplete &&
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(message.id)
   const rate = async (rating: number) => {
     if (!sessionId || feedbackBusy) return
     setFeedbackBusy(true)
@@ -171,7 +174,6 @@ export function ChatMessage({ message, streaming = false, members, onRetry }: Ch
     <div className={`
       group/message flex w-full items-start gap-3 min-w-0
       ${isUser ? 'flex-row-reverse' : 'flex-row'}
-      animate-in fade-in duration-300
     `}>
       {/* 头像(金刚位):固定顶端,不被气泡高度拉长 */}
       <button
@@ -250,25 +252,21 @@ export function ChatMessage({ message, streaming = false, members, onRetry }: Ch
           )}
         </div>
 
-        {/* 消息时间沿用 Codex 的轻量操作区：悬停消息或聚焦其中控件时出现。 */}
-        {createdAt && (
+        {(createdAt || canRate) && (
           <div className={`
-            mt-1 flex h-5 items-center px-1
+            mt-1 flex min-h-5 max-w-full flex-wrap items-center gap-x-2 px-1
             text-xs tabular-nums text-muted-foreground/75
-            opacity-0 transition-opacity duration-150
-            group-hover/message:opacity-100 group-focus-within/message:opacity-100
-            ${isUser ? 'self-end justify-end' : 'self-start justify-start'}
+            ${isUser ? 'self-end justify-end' : 'self-start'}
+            ${feedback || feedbackError ? '' : 'pointer-events-none opacity-0 group-hover/message:pointer-events-auto group-hover/message:opacity-100 group-focus-within/message:pointer-events-auto group-focus-within/message:opacity-100'}
           `}>
-            <time dateTime={message.created_at} title={createdAt.full}>{createdAt.short}</time>
-          </div>
-        )}
-
-        {isDesktop() && sessionId && message.role === 'assistant' && !streaming && !message.incomplete &&
-          /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(message.id) && (
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <button type="button" className="dao-btn-ghost" aria-pressed={feedback === 1} disabled={feedbackBusy} onClick={() => void rate(1)}>{t('helpful')}</button>
-            <button type="button" className="dao-btn-ghost" aria-pressed={feedback === -1} disabled={feedbackBusy} onClick={() => void rate(-1)}>{t('notHelpful')}</button>
-            {feedbackError && <span role="alert">{t('feedbackFailed')}</span>}
+            {createdAt && <time dateTime={message.created_at} title={createdAt.full}>{createdAt.short}</time>}
+            {canRate && (
+              <>
+                <button type="button" className={feedbackButtonClass} aria-pressed={feedback === 1} disabled={feedbackBusy} onClick={() => void rate(1)}>{t('helpful')}</button>
+                <button type="button" className={feedbackButtonClass} aria-pressed={feedback === -1} disabled={feedbackBusy} onClick={() => void rate(-1)}>{t('notHelpful')}</button>
+                {feedbackError && <span role="alert">{t('feedbackFailed')}</span>}
+              </>
+            )}
           </div>
         )}
 

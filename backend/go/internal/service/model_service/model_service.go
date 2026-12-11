@@ -329,7 +329,7 @@ func (s *ModelService) ResolveCredentials(ctx context.Context, name string) (*cr
 	var selected *model.LLMModel
 	enabledCount := 0
 	for i := range models {
-		if models[i].IsEnabled {
+		if models[i].IsEnabled && models[i].Provider.IsEnabled {
 			enabledCount++
 			if selected == nil {
 				selected = models[i]
@@ -337,7 +337,7 @@ func (s *ModelService) ResolveCredentials(ctx context.Context, name string) (*cr
 		}
 	}
 	if selected == nil {
-		return nil, errors.New(errors.ErrorTypeInvalidRequest, "service.model.disabled", "该道人使用的模型已停用，请更换模型")
+		return nil, errors.New(errors.ErrorTypeInvalidRequest, "service.model.disabled", "该道人使用的模型不可用，请更换模型")
 	}
 	if enabledCount > 1 {
 		zap.L().Warn("[炼丹炉] 同名模型存在于多个供应商，按 sort_order,llm_model_id 取第一个",
@@ -351,7 +351,7 @@ func (s *ModelService) ResolveCredentials(ctx context.Context, name string) (*cr
 
 // ResolveDefaultCredentials 解析默认模型凭证;无默认模型时回退环境变量配置
 func (s *ModelService) ResolveDefaultCredentials(ctx context.Context) (*credential.ModelCredentials, errors.Error) {
-	m, err := s.model.TakeDefaultEnabled(ctx)
+	m, err := s.model.TakeFirstEnabled(ctx)
 	if err != nil {
 		if err.IsType(errors.ErrorTypeRecordNotFound) {
 			zap.L().Warn("[炼丹炉] 未配置默认模型，回退环境变量凭证", zap.String("model", configuration.Configuration.LLM.DefaultModel))
@@ -362,35 +362,28 @@ func (s *ModelService) ResolveDefaultCredentials(ctx context.Context) (*credenti
 	return s.resolveCredentials(ctx, m)
 }
 
-// ResolveSynthesisCredentials 解析合成专用模型凭证;无则回退默认模型
+// ResolveSynthesisCredentials selects the first available model.
 func (s *ModelService) ResolveSynthesisCredentials(ctx context.Context) (*credential.ModelCredentials, errors.Error) {
-	m, err := s.model.TakeSynthesisEnabled(ctx)
-	if err != nil {
-		if err.IsType(errors.ErrorTypeRecordNotFound) {
-			return s.ResolveDefaultCredentials(ctx)
-		}
-		return nil, err.Relation(errors.ErrorServerInternalError("service.model.resolve_synthesis"))
-	}
-	return s.resolveCredentials(ctx, m)
+	return s.ResolveDefaultCredentials(ctx)
 }
 
-// ResolveFusionCredentials 解析金丹融合专用模型凭证;未配置则返回 ErrorInvalidRequest(不兜底道人默认模型)
+// ResolveFusionCredentials 解析未指定模型时的融合凭证
 func (s *ModelService) ResolveFusionCredentials(ctx context.Context) (*credential.ModelCredentials, errors.Error) {
-	m, err := s.model.TakeFusionEnabled(ctx)
+	m, err := s.model.TakeFirstEnabled(ctx)
 	if err != nil {
 		if err.IsType(errors.ErrorTypeRecordNotFound) {
 			return nil, errors.New(errors.ErrorTypeInvalidRequest, "service.model.resolve_fusion",
-				"未配置金丹融合专用模型，请前往「设置 → 模型管理」勾选「用于金丹融合」")
+				"暂无可用融合模型，请前往「设置 → 模型管理」启用模型")
 		}
 		return nil, err.Relation(errors.ErrorServerInternalError("service.model.resolve_fusion"))
 	}
 	return s.resolveCredentials(ctx, m)
 }
 
-// GetFusionModelConfig 返回当前已配置的融合专用模型详情(供 /fusion 页面 banner 展示)
+// GetFusionModelConfig 返回未指定模型时可用于融合的首个模型
 // 未配置时返回 Configured=false 的空结构,供前端走「未配置」提示分支
 func (s *ModelService) GetFusionModelConfig(ctx context.Context) (*iservice.FusionModelConfig, errors.Error) {
-	m, err := s.model.TakeFusionEnabled(ctx)
+	m, err := s.model.TakeFirstEnabled(ctx)
 	if err != nil {
 		if err.IsType(errors.ErrorTypeRecordNotFound) {
 			// 未配置不属于错误,返回 Configured=false 的空结构让前端走警告分支
@@ -398,7 +391,7 @@ func (s *ModelService) GetFusionModelConfig(ctx context.Context) (*iservice.Fusi
 		}
 		return nil, err.Relation(errors.ErrorServerInternalError("service.model.get_fusion_config"))
 	}
-	// 预加载 provider 已在 TakeFusionEnabled 内完成
+	// TakeFirstEnabled 已预加载供应商
 	return &iservice.FusionModelConfig{
 		Configured:          true,
 		ModelName:           m.Name,

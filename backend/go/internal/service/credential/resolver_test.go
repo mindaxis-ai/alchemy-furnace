@@ -10,6 +10,7 @@ import (
 	"github.com/alchemy-furnace/server/internal/dao"
 	"github.com/alchemy-furnace/server/model"
 	"github.com/glebarez/sqlite"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -75,5 +76,72 @@ func TestResolveCredentialsUnregisteredModelKeepsEmptyProvider(t *testing.T) {
 	}
 	if got.ProviderName != "" || got.ProviderType != "" {
 		t.Fatalf("unregistered model must keep empty provider metadata, got %+v", got)
+	}
+}
+
+func TestEnabledOptionsAndImplicitCredentialsIgnoreLegacyFlags(t *testing.T) {
+	newResolverTestDB(t)
+	ctx := context.Background()
+	available := &model.LLMProvider{Name: "available", BaseURL: "https://example.com", IsEnabled: true, SortOrder: 2}
+	disabled := &model.LLMProvider{Name: "disabled", IsEnabled: true, SortOrder: 1}
+	deleted := &model.LLMProvider{Name: "deleted", IsEnabled: true, SortOrder: 0}
+	for _, provider := range []*model.LLMProvider{available, disabled, deleted} {
+		if err := dao.DB.Create(provider).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := &model.LLMModel{Name: "first", ProviderID: available.LLMProviderID, IsEnabled: true, SortOrder: 2}
+	legacy := &model.LLMModel{Name: "legacy", ProviderID: available.LLMProviderID, IsEnabled: true, SortOrder: 3, IsDefault: true, IsSynthesis: true, IsFusion: true}
+	off := &model.LLMModel{Name: "disabled-model", ProviderID: available.LLMProviderID, IsEnabled: false, SortOrder: 0}
+	tombstone := &model.LLMModel{Name: "deleted-model", ProviderID: available.LLMProviderID, IsEnabled: true, SortOrder: 1}
+	for _, entry := range []*model.LLMModel{
+		first, legacy, tombstone,
+		{Name: "first", ProviderID: disabled.LLMProviderID, IsEnabled: true, SortOrder: 0},
+		{Name: "deleted-provider-model", ProviderID: deleted.LLMProviderID, IsEnabled: true},
+	} {
+		if err := dao.DB.Create(entry).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := dao.NewModelDao().SaveModel(ctx, off); err != nil {
+		t.Fatal(err)
+	}
+	if err := dao.DB.Model(disabled).Update("is_enabled", false).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := dao.DB.Delete(tombstone).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := dao.DB.Delete(deleted).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	options, listErr := (&dao.ModelDao{}).FindEnabledOptions(ctx)
+	if listErr != nil || len(options) != 2 || options[0].ID != first.LLMModelID || options[0].Name != first.Name || options[1].Name != legacy.Name {
+		t.Errorf("enabled options = %+v, err = %v", options, listErr)
+	}
+	resolver := NewResolver()
+	for name, resolve := range map[string]func(context.Context) (*ModelCredentials, error){
+		"default":   resolver.ResolveDefaultCredentials,
+		"synthesis": resolver.ResolveSynthesisCredentials,
+		"fusion":    resolver.ResolveFusionCredentials,
+	} {
+		got, err := resolve(ctx)
+		if err != nil || got.Model != first.Name {
+			t.Errorf("%s credentials = %+v, err = %v", name, got, err)
+		}
+	}
+	got, err := resolver.ResolveCredentials(ctx, first.Name)
+	if err != nil || got.ProviderName != available.Name {
+		t.Errorf("named credentials = %+v, err = %v", got, err)
+	}
+	got, err = resolver.ResolveModelByID(ctx, uuid.MustParse(legacy.LLMModelID))
+	if err != nil || got.Model != legacy.Name {
+		t.Errorf("selected credentials = %+v, err = %v", got, err)
+	}
+	for _, id := range []string{off.LLMModelID, tombstone.LLMModelID} {
+		if _, err := resolver.ResolveModelByID(ctx, uuid.MustParse(id)); err == nil {
+			t.Errorf("unavailable model %s should be rejected", id)
+		}
 	}
 }

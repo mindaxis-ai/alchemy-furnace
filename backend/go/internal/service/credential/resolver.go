@@ -9,9 +9,10 @@ import (
 
 	"github.com/alchemy-furnace/server/internal/configuration"
 	"github.com/alchemy-furnace/server/internal/dao"
+	apperrors "github.com/alchemy-furnace/server/internal/errors"
 	"github.com/alchemy-furnace/server/model"
+	"github.com/google/uuid"
 	"go.uber.org/zap"
-	"gorm.io/gorm"
 )
 
 // Resolver 模型调用凭证解析接口
@@ -20,10 +21,10 @@ type Resolver interface {
 	// name 为空时解析默认模型;未登记模型回退仅含模型名的空凭证(Python 回退环境变量)
 	ResolveCredentials(ctx context.Context, name string) (*ModelCredentials, error)
 
-	// ResolveSynthesisCredentials 解析语言模式合成专用模型凭证(is_synthesis 优先,回退 is_default)
+	// ResolveSynthesisCredentials 解析语言模式合成的可用模型凭证
 	ResolveSynthesisCredentials(ctx context.Context) (*ModelCredentials, error)
 
-	// ResolveFusionCredentials 解析金丹融合专用模型凭证(is_fusion 优先;找不到返回明确错误,不静默回退 is_default)
+	// ResolveFusionCredentials 解析未指定模型时的融合调用凭证
 	ResolveFusionCredentials(ctx context.Context) (*ModelCredentials, error)
 }
 
@@ -47,7 +48,7 @@ func (r *ModelResolver) ResolveCredentials(ctx context.Context, name string) (*M
 	}
 
 	var models []model.LLMModel
-	if err := dao.GetDB().WithContext(ctx).Where("name = ?", name).
+	if err := dao.GetDB().WithContext(ctx).Preload("Provider").Where("name = ?", name).
 		Order("sort_order ASC, llm_model_id ASC").Find(&models).Error; err != nil {
 		return nil, fmt.Errorf("查询模型配置失败: %w", err)
 	}
@@ -61,7 +62,7 @@ func (r *ModelResolver) ResolveCredentials(ctx context.Context, name string) (*M
 	var selected *model.LLMModel
 	enabledCount := 0
 	for i := range models {
-		if models[i].IsEnabled {
+		if models[i].IsEnabled && models[i].Provider.IsEnabled {
 			enabledCount++
 			if selected == nil {
 				selected = &models[i]
@@ -69,6 +70,11 @@ func (r *ModelResolver) ResolveCredentials(ctx context.Context, name string) (*M
 		}
 	}
 	if selected == nil {
+		for _, m := range models {
+			if m.IsEnabled {
+				return nil, errors.New("该模型所属供应商不可用，请更换模型")
+			}
+		}
 		return nil, errors.New("该模型已停用，请更换模型")
 	}
 	if enabledCount > 1 {
@@ -78,65 +84,55 @@ func (r *ModelResolver) ResolveCredentials(ctx context.Context, name string) (*M
 			zap.String("provider_id", selected.ProviderID))
 	}
 
-	return r.resolveModelCredentials(ctx, selected)
+	return r.resolveModelCredentials(selected)
 }
 
-// ResolveDefaultCredentials 解析默认模型凭证;无默认模型时回退环境变量配置
+// ResolveDefaultCredentials selects an enabled model, with the existing environment fallback.
 func (r *ModelResolver) ResolveDefaultCredentials(ctx context.Context) (*ModelCredentials, error) {
-	cfg := configuration.Configuration
-
-	var m model.LLMModel
-	err := dao.GetDB().WithContext(ctx).Where("is_default = ? AND is_enabled = ?", true, true).First(&m).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		zap.L().Warn("[炼丹炉] 未配置默认模型，回退环境变量凭证", zap.String("model", cfg.LLM.DefaultModel))
-		return &ModelCredentials{Model: cfg.LLM.DefaultModel}, nil
-	}
+	m, err := dao.NewModelDao().TakeFirstEnabled(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("查询默认模型配置失败: %w", err)
+		if err.IsType(apperrors.ErrorTypeRecordNotFound) {
+			return &ModelCredentials{Model: configuration.Configuration.LLM.DefaultModel}, nil
+		}
+		return nil, err
 	}
-
-	return r.resolveModelCredentials(ctx, &m)
+	return r.resolveModelCredentials(m)
 }
 
-// ResolveSynthesisCredentials 解析语言模式合成专用模型凭证:is_synthesis 优先,回退 is_default
 func (r *ModelResolver) ResolveSynthesisCredentials(ctx context.Context) (*ModelCredentials, error) {
-	var m model.LLMModel
-	err := dao.GetDB().WithContext(ctx).Where("is_synthesis = ? AND is_enabled = ?", true, true).First(&m).Error
-	switch {
-	case err == nil:
-		return r.resolveModelCredentials(ctx, &m)
-	case errors.Is(err, gorm.ErrRecordNotFound):
-		// 无合成专用模型,回退默认模型
-		return r.ResolveDefaultCredentials(ctx)
-	default:
-		return nil, fmt.Errorf("查询合成模型配置失败: %w", err)
-	}
+	return r.ResolveDefaultCredentials(ctx)
 }
 
-// ResolveFusionCredentials 解析金丹融合专用模型凭证:is_fusion 优先,找不到则返回明确错误(不兜底道人默认模型)
 func (r *ModelResolver) ResolveFusionCredentials(ctx context.Context) (*ModelCredentials, error) {
-	var m model.LLMModel
-	err := dao.GetDB().WithContext(ctx).Where("is_fusion = ? AND is_enabled = ?", true, true).First(&m).Error
-	switch {
-	case err == nil:
-		return r.resolveModelCredentials(ctx, &m)
-	case errors.Is(err, gorm.ErrRecordNotFound):
-		// 硬性报错:不静默回退道人默认模型,引导用户去设置中配置融合专用
-		return nil, errors.New("未配置金丹融合专用模型，请前往「设置 → 模型管理」勾选「用于金丹融合」")
-	default:
-		return nil, fmt.Errorf("查询融合模型配置失败: %w", err)
+	m, err := dao.NewModelDao().TakeFirstEnabled(ctx)
+	if err != nil {
+		if err.IsType(apperrors.ErrorTypeRecordNotFound) {
+			return nil, errors.New("暂无可用融合模型，请前往「设置 → 模型管理」启用模型")
+		}
+		return nil, err
 	}
+	return r.resolveModelCredentials(m)
 }
 
-// resolveModelCredentials 由已启用模型解析完整调用凭证:加载供应商 -> 校验启用 -> 解密 api_key
-// m.ProviderID 为供应商业务键文本(011),按 llm_provider_id 列定位供应商行
-func (r *ModelResolver) resolveModelCredentials(ctx context.Context, m *model.LLMModel) (*ModelCredentials, error) {
-	var p model.LLMProvider
-	if err := dao.GetDB().WithContext(ctx).Where("llm_provider_id = ?", m.ProviderID).First(&p).Error; err != nil {
-		return nil, fmt.Errorf("查询模型所属供应商配置失败: %w", err)
+// ResolveModelByID resolves exactly the configured model chosen for an operation.
+func (r *ModelResolver) ResolveModelByID(ctx context.Context, id uuid.UUID) (*ModelCredentials, error) {
+	m, err := dao.NewModelDao().TakeModelByUUID(ctx, id)
+	if err != nil {
+		if err.IsType(apperrors.ErrorTypeRecordNotFound) {
+			return nil, errors.New("所选模型已删除，请更换模型")
+		}
+		return nil, err
 	}
+	if !m.IsEnabled {
+		return nil, errors.New("所选模型已停用，请更换模型")
+	}
+	return r.resolveModelCredentials(m)
+}
+
+func (r *ModelResolver) resolveModelCredentials(m *model.LLMModel) (*ModelCredentials, error) {
+	p := m.Provider
 	if !p.IsEnabled {
-		return nil, errors.New("该模型所属供应商已停用")
+		return nil, errors.New("该模型所属供应商不可用，请更换模型")
 	}
 
 	apiKey, err := DecryptAPIKey(p.APIKeyEncrypted)

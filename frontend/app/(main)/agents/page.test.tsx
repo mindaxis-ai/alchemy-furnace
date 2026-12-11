@@ -102,7 +102,10 @@ describe('AgentsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     td.listAgents.mockResolvedValue({ list: [], total: 0, page: 1, page_size: 100 })
-    td.listModelOptions.mockResolvedValue([])
+    td.listModelOptions.mockResolvedValue([{
+      id: 'model-1', name: 'gpt-4o', display_name: 'GPT-4o',
+      provider_name: 'openai', provider_display_name: 'OpenAI',
+    }])
   })
   afterEach(() => cleanup())
 
@@ -241,6 +244,18 @@ describe('AgentsPage', () => {
       expect(td.createAgent).toHaveBeenCalledWith(expect.objectContaining({ name: '新道人' })),
     )
     await waitFor(() => expect(screen.queryByText('招募道人', { selector: 'h2' })).toBeNull())
+  })
+
+  it('没有启用模型时无法提交招募', async () => {
+    td.listModelOptions.mockResolvedValue([])
+    td.listAgents.mockResolvedValue({ list: [activeAgent], total: 1, page: 1, page_size: 100 })
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('太上老君·active')
+    await user.click(screen.getByRole('button', { name: '招募道人' }))
+    await user.type(screen.getByPlaceholderText('如：太虚真人'), '新道人')
+    expect(screen.getByRole('button', { name: '招募' })).toBeDisabled()
+    expect(td.createAgent).not.toHaveBeenCalled()
   })
 
   it('创建弹窗:非法协议头像被拒并显示错误,零 API', async () => {

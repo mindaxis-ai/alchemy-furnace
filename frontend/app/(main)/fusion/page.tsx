@@ -20,9 +20,7 @@ import {
   clearPendingOperation,
   recoverOperation,
 } from '@/lib/pending-operations'
-import { listProviders, listModels, updateModel } from '@/services/modelService'
-import type { Provider, LLMModel } from '@/services/modelService'
-import { getSystemConfig, type FusionModelInfo } from '@/services/systemService'
+import { options, type ModelOption } from '@/services/modelService'
 import { PillWorkspaceHeader, PillWorkspacePage } from '@/components/layout/pill-workspace-layout'
 import type { FusionPreview, PillItemListItem, PillOperationResult } from '@/services/types'
 import { BaguaFurnace } from '@/components/alchemy/bagua-furnace'
@@ -38,12 +36,6 @@ const FURNACE_WINDOWS: FurnaceWindow[] = [
 /** 材料池分页大小（库存可能超过百枚，支持加载更多，不一次取完） */
 const POOL_PAGE_SIZE = 48
 
-/** 选择器中:供应商 + 其下启用模型 */
-interface PickerProvider {
-  provider: Provider
-  models: LLMModel[]
-}
-
 export default function FusionPage() {
   const t = useTranslations('fusion')
   const router = useRouter()
@@ -55,25 +47,16 @@ export default function FusionPage() {
   const [fusing, setFusing] = useState(false)
   const [result, setResult] = useState<FusionPreview | null>(null)
   const [errorModal, setErrorModal] = useState<string | null>(null)
-  const [hasProvider, setHasProvider] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [fusionModel, setFusionModel] = useState<FusionModelInfo | null>(null)
   const poolPageRef = useRef(1)
   const poolInFlightRef = useRef(false)
 
-  // 融合模型选择器弹窗
   const [showPicker, setShowPicker] = useState(false)
-  const [pickerProviders, setPickerProviders] = useState<PickerProvider[]>([])
-  const [pickerLoading, setPickerLoading] = useState(false)
-  const [switchingId, setSwitchingId] = useState<string | null>(null)
-
-  /** 重新拉取 banner 用的当前融合模型 */
-  const refreshFusionModel = async () => {
-    try {
-      const c = await getSystemConfig()
-      setFusionModel(c.fusion_model_info)
-    } catch {}
-  }
+  const [modelOptions, setModelOptions] = useState<ModelOption[]>([])
+  const [selectedModelId, setSelectedModelId] = useState('')
+  const [pickerLoading, setPickerLoading] = useState(true)
+  const [pickerFailed, setPickerFailed] = useState(false)
+  const fusionModel = modelOptions.find(model => model.id === selectedModelId) ?? modelOptions[0]
 
   /** 加载库存材料池（真实实例；append 追加下一页） */
   const loadPool = useCallback(async (page: number, append: boolean) => {
@@ -94,60 +77,29 @@ export default function FusionPage() {
   }, [])
 
   useEffect(() => {
-    let cancelled = false
-    loadPool(1, false)
-    listProviders({ page_size: 100 })
-      .then((d) => { if (!cancelled) setHasProvider((d.list || []).length > 0) })
-      .catch(() => {})
-    // 融合模型 banner 的初次加载也走同一取消保护（手动切换仍用 refreshFusionModel）
-    getSystemConfig()
-      .then((c) => { if (!cancelled) setFusionModel(c.fusion_model_info) })
-      .catch(() => {})
-    return () => { cancelled = true }
+    void loadPool(1, false)
   }, [loadPool])
 
-  /** 加载选择器中展示的所有启用供应商 + 启用模型 */
-  const loadPickerModels = async () => {
+  const refreshModelOptions = useCallback(async () => {
     setPickerLoading(true)
+    setPickerFailed(false)
     try {
-      const providers = (await listProviders({ page_size: 100 })).list || []
-      const enabledProviders = providers.filter(p => p.is_enabled)
-      const results = await Promise.all(
-        enabledProviders.map(async (provider) => {
-          const models = (await listModels(provider.id)) || []
-          return {
-            provider,
-            models: models.filter(m => m.is_enabled),
-          }
-        }),
-      )
-      setPickerProviders(results.filter(r => r.models.length > 0))
+      setModelOptions(await options())
     } catch {
-      setPickerProviders([])
+      setModelOptions([])
+      setPickerFailed(true)
     } finally {
       setPickerLoading(false)
     }
-  }
+  }, [])
 
-  /** 打开选择器:加载数据 */
+  useEffect(() => {
+    void refreshModelOptions()
+  }, [refreshModelOptions])
+
   const openPicker = () => {
     setShowPicker(true)
-    loadPickerModels()
-  }
-
-  /** 选择一个模型作为融合专用:后端事务内自动清除其他记录的 is_fusion */
-  const chooseFusionModel = async (model: LLMModel) => {
-    if (switchingId) return
-    setSwitchingId(model.id)
-    try {
-      await updateModel(model.id, { is_fusion: true })
-      await refreshFusionModel()
-      setShowPicker(false)
-    } catch (e) {
-      setErrorModal(e instanceof Error ? e.message : String(e))
-    } finally {
-      setSwitchingId(null)
-    }
+    if (!pickerLoading) void refreshModelOptions()
   }
 
   const selectedIds = useMemo(() => new Set(selected.map((p) => p.id)), [selected])
@@ -155,7 +107,7 @@ export default function FusionPage() {
     () => pool.filter((p) => !keyword || p.name.includes(keyword)),
     [pool, keyword],
   )
-  const canFuse = selected.length >= 2 && !fusing && hasProvider
+  const canFuse = selected.length >= 2 && !fusing && !!fusionModel && !pickerLoading
 
   const toggle = (pill: PillItemListItem) => {
     if (selectedIds.has(pill.id)) setSelected((s) => s.filter((p) => p.id !== pill.id))
@@ -164,11 +116,11 @@ export default function FusionPage() {
 
   /** 开始融合 = 预览：校验材料 → 模型生成 → 持久化（不消耗任何材料） */
   const doFuse = async () => {
-    if (selected.length < 2) return
+    if (!canFuse || !fusionModel) return
     setFusing(true)
     setErrorModal(null)
     try {
-      const r = await previewFusion(selected.map((p) => p.id))
+      const r = await previewFusion(selected.map((p) => p.id), fusionModel.id)
       setResult(r)
     } catch (e) {
       setErrorModal(e instanceof Error ? e.message : String(e))
@@ -220,7 +172,8 @@ export default function FusionPage() {
   const isFusionConfigError = (msg: string) =>
     msg.includes('金丹融合') ||
     msg.toLowerCase().includes('pill fusion') ||
-    msg.includes('融合专用模型') ||
+    msg.includes('融合模型') ||
+    msg.includes('请更换模型') ||
     msg.includes('fusion model')
 
   return (
@@ -233,50 +186,38 @@ export default function FusionPage() {
 
       {/* 当前融合模型 banner:已配置显示模型名,未配置显示醒目警告 */}
       <div className={`mb-4 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
-        fusionModel?.configured
+        fusionModel
           ? 'border-sage/30 bg-sage/5 text-sage'
           : 'border-primary/30 bg-primary/5 text-primary'
       }`}>
-        {fusionModel?.configured ? (
+        {fusionModel ? (
           <Check className="w-4 h-4 mt-0.5 shrink-0" />
         ) : (
           <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
         )}
         <div className="flex-1 min-w-0">
-          {fusionModel?.configured ? (
+          {fusionModel ? (
             <span className="break-words">
               {t('preview.fusionModelLabel')}:
               <span className="font-medium ml-1">
-                {fusionModel.model_display_name || fusionModel.model_name}
+                {fusionModel.display_name || fusionModel.name}
               </span>
               <span className="ml-1 text-sage/70">
                 ({fusionModel.provider_display_name || fusionModel.provider_name})
               </span>
             </span>
           ) : (
-            <span className="break-words">{t('preview.noFusionModel')}</span>
+            <span className="break-words">{pickerLoading ? t('preview.picker.loading') : t(pickerFailed ? 'preview.picker.loadFailed' : 'preview.noFusionModel')}</span>
           )}
         </div>
         <button
           onClick={openPicker}
+          disabled={fusing}
           className="inline-flex items-center gap-1 text-xs font-medium underline-offset-2 hover:underline whitespace-nowrap"
         >
-          {fusionModel?.configured ? t('preview.changeCta') : t('preview.goToSettingsCta')}
+          {fusionModel ? t('preview.changeCta') : t('preview.picker.title')}
         </button>
       </div>
-
-      {!hasProvider && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
-          <span className="flex-1">{t('preview.noProvider')}</span>
-          <button
-            onClick={() => router.push('/settings')}
-            className="text-xs font-medium underline-offset-2 hover:underline whitespace-nowrap"
-          >
-            {t('preview.goToSettingsCta')}
-          </button>
-        </div>
-      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1fr]">
         {/* 左: 金丹池 */}
@@ -436,7 +377,7 @@ export default function FusionPage() {
       {showPicker && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-          onClick={() => !switchingId && setShowPicker(false)}
+          onClick={() => setShowPicker(false)}
         >
           <div
             className="dao-card w-full max-w-lg max-h-[80vh] flex flex-col p-5"
@@ -448,7 +389,6 @@ export default function FusionPage() {
               </h2>
               <button
                 onClick={() => setShowPicker(false)}
-                disabled={!!switchingId}
                 className="text-muted-foreground hover:text-foreground disabled:opacity-30"
                 aria-label="close"
               >
@@ -465,66 +405,55 @@ export default function FusionPage() {
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                   {t('preview.picker.loading')}
                 </div>
-              ) : pickerProviders.length === 0 ? (
+              ) : pickerFailed ? (
+                <div className="py-10 text-center text-sm text-muted-foreground">
+                  <p role="alert">{t('preview.picker.loadFailed')}</p>
+                  <button type="button" className="dao-btn-ghost mt-2" onClick={() => void refreshModelOptions()}>
+                    {t('preview.errorRetry')}
+                  </button>
+                </div>
+              ) : modelOptions.length === 0 ? (
                 <div className="py-10 text-center text-sm text-muted-foreground">
                   <p className="font-medium text-foreground mb-1">
                     {t('preview.picker.emptyTitle')}
                   </p>
                   <p>{t('preview.picker.emptyDesc')}</p>
+                  <button type="button" className="dao-btn-ghost mt-2" onClick={() => router.push('/settings')}>
+                    {t('preview.goToSettingsCta')}
+                  </button>
                 </div>
               ) : (
-                <div className="space-y-4">
-                  {pickerProviders.map(({ provider, models }) => (
-                    <div key={provider.id}>
-                      <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-sage">
-                        {provider.display_name || provider.name}
-                      </h3>
-                      <ul className="space-y-1.5">
-                        {models.map((m) => {
-                          const isCurrent = m.is_fusion
-                          const switching = switchingId === m.id
-                          return (
-                            <li key={m.id}>
-                              <button
-                                onClick={() => chooseFusionModel(m)}
-                                disabled={!!switchingId}
-                                className={`
-                                  group flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-all
-                                  ${isCurrent
-                                    ? 'border-gold/50 bg-gold/10'
-                                    : 'border-border/70 bg-secondary/40 hover:border-gold/30 hover:bg-gold/5'
-                                  }
-                                  disabled:opacity-60
-                                `}
-                              >
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate text-sm font-medium text-foreground">
-                                    {m.display_name || m.name}
-                                  </p>
-                                  <p className="truncate text-[10px] text-muted-foreground">
-                                    {m.name}
-                                  </p>
-                                </div>
-                                {switching ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-gold" />
-                                ) : isCurrent ? (
-                                  <span className="inline-flex items-center gap-1 text-[10px] font-medium text-gold">
-                                    <Check className="w-3 h-3" />
-                                    {t('preview.picker.currentBadge')}
-                                  </span>
-                                ) : (
-                                  <span className="text-[10px] font-medium text-muted-foreground group-hover:text-gold">
-                                    {t('preview.picker.setCta')}
-                                  </span>
-                                )}
-                              </button>
-                            </li>
-                          )
-                        })}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
+                <ul className="space-y-1.5">
+                  {modelOptions.map(model => {
+                    const isCurrent = model.id === fusionModel?.id
+                    return (
+                      <li key={model.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedModelId(model.id)
+                            setShowPicker(false)
+                          }}
+                          className={`group flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left transition-colors
+                            ${isCurrent ? 'border-gold/50 bg-gold/10' : 'border-border/70 bg-secondary/40 hover:border-gold/30 hover:bg-gold/5'}`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium text-foreground">{model.display_name || model.name}</p>
+                            <p className="truncate text-xs text-muted-foreground">{model.provider_display_name || model.provider_name} · {model.name}</p>
+                          </div>
+                          {isCurrent ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-gold">
+                              <Check className="w-3 h-3" />
+                              {t('preview.picker.currentBadge')}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-muted-foreground group-hover:text-gold">{t('preview.picker.setCta')}</span>
+                          )}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
               )}
             </div>
           </div>
@@ -565,10 +494,10 @@ export default function FusionPage() {
               </button>
               {isFusionConfigError(errorModal) ? (
                 <button
-                  onClick={() => { setErrorModal(null); router.push('/settings') }}
+                  onClick={() => { setErrorModal(null); openPicker() }}
                   className="dao-btn-primary text-sm"
                 >
-                  {t('preview.goToSettingsCta')}
+                  {t('preview.picker.title')}
                 </button>
               ) : (
                 <button

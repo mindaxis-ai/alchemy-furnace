@@ -22,21 +22,26 @@ import (
 	"gorm.io/gorm"
 )
 
+type modelResolver interface {
+	ResolveFusionCredentials(context.Context) (*credential.ModelCredentials, error)
+	ResolveModelByID(context.Context, uuid.UUID) (*credential.ModelCredentials, error)
+}
+
 // Fusion service.Fusion 接口实现
 type Fusion struct {
 	db         *gorm.DB
 	fusion     synthesis.FusionClient // 接口,便于单测 mock
-	credential credential.Resolver
+	credential modelResolver
 	now        func() time.Time
 }
 
 // New 构造金丹融合业务实例（任务 4：直连库存表，不再依赖旧 Pill DAO）
-func New(db *gorm.DB, fusionClient synthesis.FusionClient, credential credential.Resolver) *Fusion {
+func New(db *gorm.DB, fusionClient synthesis.FusionClient, credential modelResolver) *Fusion {
 	return NewWithClock(db, fusionClient, credential, time.Now)
 }
 
 // NewWithClock 注入时钟构造（测试固定 now；生产走 New 的真实时钟）
-func NewWithClock(db *gorm.DB, fusionClient synthesis.FusionClient, credential credential.Resolver, now func() time.Time) *Fusion {
+func NewWithClock(db *gorm.DB, fusionClient synthesis.FusionClient, credential modelResolver, now func() time.Time) *Fusion {
 	return &Fusion{db: db, fusion: fusionClient, credential: credential, now: now}
 }
 
@@ -96,16 +101,19 @@ func (s *Fusion) loadFusionInputs(ctx context.Context, itemUUIDs []uuid.UUID) ([
 	return inputs, ids, nil
 }
 
-// callFusion 解析融合专用模型凭证并调用引擎。
-// 凭证解析失败返回 400 硬性错误，引导去设置中配置融合专用模型（不静默回退道人默认）
-func (s *Fusion) callFusion(ctx context.Context, inputs []synthesis.PillInput, excludeOperatorID string) (*synthesis.FuseResponse, errors.Error) {
+// callFusion validates the selected model before starting the engine.
+func (s *Fusion) callFusion(ctx context.Context, inputs []synthesis.PillInput, excludeOperatorID string, modelID uuid.UUID) (*synthesis.FuseResponse, errors.Error) {
 	var creds *credential.ModelCredentials
 	if s.credential != nil {
-		c, e := s.credential.ResolveFusionCredentials(ctx)
-		if e != nil {
-			return nil, errors.New(errors.ErrorTypeInvalidRequest, "service.fusion.resolve_fusion", e.Error())
+		var err error
+		if modelID == uuid.Nil {
+			creds, err = s.credential.ResolveFusionCredentials(ctx)
+		} else {
+			creds, err = s.credential.ResolveModelByID(ctx, modelID)
 		}
-		creds = c
+		if err != nil {
+			return nil, errors.New(errors.ErrorTypeInvalidRequest, "service.fusion.resolve_fusion", err.Error())
+		}
 	}
 	resp, e := s.fusion.Fuse(ctx, inputs, excludeOperatorID, creds)
 	if e != nil {
@@ -133,7 +141,7 @@ func (s *Fusion) PreviewFusion(ctx context.Context, req service.PreviewFusionReq
 	if err != nil {
 		return nil, err
 	}
-	resp, err := s.callFusion(ctx, inputs, req.ExcludeOperatorID)
+	resp, err := s.callFusion(ctx, inputs, req.ExcludeOperatorID, req.ModelID)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +190,7 @@ func (s *Fusion) Fuse(ctx context.Context, pillUUIDs []uuid.UUID, excludeOperato
 	if err != nil {
 		return nil, err
 	}
-	return s.callFusion(ctx, inputs, excludeOperatorID)
+	return s.callFusion(ctx, inputs, excludeOperatorID, uuid.Nil)
 }
 
 // ---------- 小工具 ----------

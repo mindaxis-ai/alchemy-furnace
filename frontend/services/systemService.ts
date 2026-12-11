@@ -6,7 +6,7 @@ import { get, post } from './api'
 
 /** 实际配置的融合模型详情(供 /fusion banner) */
 export interface FusionModelInfo {
-  /** 是否已配置(is_fusion=true AND is_enabled=true) */
+  /** 是否有可用模型 */
   configured: boolean
   /** API 调用模型名 */
   model_name: string
@@ -27,7 +27,7 @@ export interface SystemConfig {
   default_model: string
   /** 合成专用模型(env 兜底名) */
   synthesis_model: string
-  /** 融合专用模型(env 兜底名,无 is_fusion 时使用) */
+  /** 环境变量中的融合模型名 */
   fusion_model: string
   /** 实际配置的融合模型(/fusion banner 展示用) */
   fusion_model_info: FusionModelInfo | null

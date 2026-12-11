@@ -56,6 +56,8 @@ type Model interface {
 	// FindEnabledOptions 已启用供应商下的已启用模型精简列表(供道人表单下拉)
 	FindEnabledOptions(ctx context.Context) ([]model.LLMModelOption, errors.Error)
 
+	TakeFirstEnabled(ctx context.Context) (*model.LLMModel, errors.Error)
+
 	// FindFirstEnabledModelByProvider 取供应商下第一个已启用模型(连接测试回退用),无则 ErrorTypeRecordNotFound;providerID 为供应商业务键文本
 	FindFirstEnabledModelByProvider(ctx context.Context, providerID string) (*model.LLMModel, errors.Error)
 }

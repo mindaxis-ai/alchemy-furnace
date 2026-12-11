@@ -13,6 +13,7 @@ import (
 
 // previewBody 融合预览请求体（两阶段第一阶段）
 type previewBody struct {
+	ModelID           string   `json:"model_id" binding:"omitempty,uuid"`
 	ItemIDs           []string `json:"item_ids" binding:"required,min=2"`
 	ExcludeOperatorID string   `json:"exclude_operator_id"`
 }
@@ -33,8 +34,14 @@ func (h *Handler) PreviewFusion(c *gin.Context) (response.Code, any, error) {
 		}
 		itemIDs = append(itemIDs, uid)
 	}
+	var modelID uuid.UUID
+	if body.ModelID != "" {
+		// The request validator has already checked the UUID.
+		modelID, _ = uuid.Parse(body.ModelID)
+	}
 	result, err := h.fusion.PreviewFusion(ctx(c), service.PreviewFusionRequest{
 		ItemIDs:           itemIDs,
+		ModelID:           modelID,
 		ExcludeOperatorID: body.ExcludeOperatorID,
 	})
 	if err != nil {
