@@ -151,6 +151,10 @@ build_good_bundle() { # build_good_bundle <arch> <bundle-path>
 <dict>
     <key>CFBundleIdentifier</key>
     <string>com.alchemyfurnace.desktop</string>
+    <key>CFBundleName</key>
+    <string>炼丹炉</string>
+    <key>CFBundleDisplayName</key>
+    <string>炼丹炉</string>
     <key>CFBundleExecutable</key>
     <string>AlchemyFurnace</string>
     <key>CFBundleIconFile</key>

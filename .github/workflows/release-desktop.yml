@@ -219,7 +219,7 @@ jobs:
           retention-days: 7
 
   release:
-    name: Publish GitHub Release
+    name: Stage and verify release draft
     needs: [prepare, package]
     # needs 默认语义:任一 matrix package job 失败/skipped 时本 job 自动 skipped,
     # 绝不公开只有部分平台的资产(设计 §6)
@@ -307,6 +307,10 @@ jobs:
           fail_on_unmatched_files: true
           prerelease: ${{ contains(needs.prepare.outputs.tag, '-') }}
           body: |
+            ## 发布验收
+
+            请使用本草稿中的安装包执行桌面发布基线，并在公开前记录验收结果。
+
             ## 桌面端安装
 
             - macOS Apple Silicon：下载 `AlchemyFurnace-mac-arm64.dmg`
@@ -324,11 +328,11 @@ jobs:
           gh release download "$TAG" --dir remote-verify
           bash scripts/verify-release-assets.sh remote-verify "$VERSION"
 
-      - name: Publish release
+      - name: Record manual acceptance step
         env:
           TAG: ${{ needs.prepare.outputs.tag }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-        # 远端复验通过才公开;任一步失败时 draft 保留排查,不公开、不标 Latest。
-        # prerelease(rc/alpha)不能被标 Latest——GitHub API 422(rc.5 教训),
-        # --latest 仅正式版(vX.Y.Z)使用。
-        run: gh release edit "$TAG" --draft=false ${{ contains(needs.prepare.outputs.tag, '-') && '' || '--latest' }}
+        run: |
+          {
+            echo "### Desktop release draft: $TAG"
+            echo "Assets passed remote verification. Run the [desktop release baseline](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/master/docs/operations/desktop-release-baseline.md) against these artifacts, record the results, then publish the draft."
+          } >> "$GITHUB_STEP_SUMMARY"
