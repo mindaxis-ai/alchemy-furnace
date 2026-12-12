@@ -1,12 +1,18 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { useTranslations } from 'next-intl'
 import { get } from '@/services/api'
+import { getDefaultRunLogEnabled, getRunLogEnabled, subscribeRunLog } from '@/lib/run-log-pref'
 
 type Run = { id: string; status: string; started_at: string; elapsed_ms?: number }
 
 export function ChatRunSummaries({ sessionId }: { sessionId: string }) {
+  const visible = useSyncExternalStore(subscribeRunLog, getRunLogEnabled, getDefaultRunLogEnabled)
+  return visible ? <RunSummaries sessionId={sessionId} /> : null
+}
+
+function RunSummaries({ sessionId }: { sessionId: string }) {
   const t = useTranslations('chatRuns')
   const [runs, setRuns] = useState<Run[]>([])
   const [open, setOpen] = useState(false)

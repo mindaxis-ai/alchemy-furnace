@@ -162,6 +162,8 @@
       "recentFailures": "最近接口失败",
       "noFailures": "暂无接口失败记录",
       "unknownError": "未知错误",
+      "runLogLabel": "显示运行记录",
+      "runLogDescription": "在论道顶部显示运行记录入口，可查看执行状态和耗时。",
       "promptDebugTitle": "Prompt 调试",
       "promptDebugLabel": "开启 Prompt 调试",
       "promptDebugDescription": "开启后，每条道人回答下方可展开查看本次实际发送给模型的提示词。仅保存在当前界面，不写入会话历史。"

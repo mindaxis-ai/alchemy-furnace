@@ -51,6 +51,23 @@ describe('DiagnosticsPanel prompt debug control', () => {
     expect(screen.getAllByText('running')).toHaveLength(2)
   })
 
+  it('lets users show and hide run records and remembers the choice', async () => {
+    const user = userEvent.setup()
+    const view = render(<DiagnosticsPanel />)
+
+    const toggle = await screen.findByRole('switch', { name: 'runLogLabel' })
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+
+    view.unmount()
+    render(<DiagnosticsPanel />)
+    const persisted = await screen.findByRole('switch', { name: 'runLogLabel' })
+    expect(persisted).toHaveAttribute('aria-checked', 'true')
+    await user.click(persisted)
+    expect(persisted).toHaveAttribute('aria-checked', 'false')
+  })
+
   it('starts off and persists the opt-in toggle', async () => {
     const user = userEvent.setup()
     render(<DiagnosticsPanel />)

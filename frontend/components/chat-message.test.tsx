@@ -157,6 +157,20 @@ describe('recoverable chat history and streaming', () => {
     Element.prototype.scrollIntoView = vi.fn()
   })
 
+  it('shows run records only while the desktop display preference is enabled', async () => {
+    doubles.isDesktop.mockReturnValue(true)
+    renderSession(singleSession.id)
+    await screen.findByRole('textbox', { name: 'input.messageLabel' })
+    expect(screen.queryByText('title', { selector: 'summary' })).toBeNull()
+    const { setRunLogEnabled } = await import('@/lib/run-log-pref')
+
+    act(() => setRunLogEnabled(true))
+    expect(screen.getByText('title', { selector: 'summary' })).toBeVisible()
+
+    act(() => setRunLogEnabled(false))
+    expect(screen.queryByText('title', { selector: 'summary' })).toBeNull()
+  })
+
   it('keeps one feedback row through hover and updates the selected rating', async () => {
     const user = userEvent.setup()
     const id = '99999999-9999-4999-8999-999999999999'
