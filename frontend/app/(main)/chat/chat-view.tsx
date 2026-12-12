@@ -52,8 +52,6 @@ import { useChatLaunchFlow, type LaunchState } from '@/hooks/use-chat-launch-flo
 import { chatSessionHref } from '@/lib/chat-route'
 import { validateAvatarField } from '@/lib/avatar-validation'
 import { advanceChatMCPPlan, getChatReadiness, polishChatDraft, proposeChatMCP, type MCPProposal } from '@/services/chatService'
-import { isDesktop } from '@/services/api'
-import { ChatRunSummaries } from '@/components/chat-run-summaries'
 import type { Agent, ChatReadiness } from '@/services/types'
 
 type ChatMode = 'single' | 'group'
@@ -585,7 +583,6 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
             </>
           )}
 
-          {isDesktop() && <ChatRunSummaries key={currentSession.id} sessionId={currentSession.id} />}
           {/* 群成员管理(仅群聊) */}
           {currentSession.type === 'group' && (
             <button

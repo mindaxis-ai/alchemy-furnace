@@ -145,7 +145,6 @@ func Register(r *gin.Engine, isDesktop bool, guards ...gin.HandlerFunc) error {
 		if isDesktop {
 			chatGroup.POST("/sessions/:uuid/mcp-proposal", router.Wrapper(chatHandler.ProposeMCP))
 			chatGroup.POST("/sessions/:uuid/mcp-plan/advance", router.Wrapper(chatHandler.AdvanceMCPPlan))
-			chatGroup.GET("/sessions/:uuid/run-summaries", router.Wrapper(chatHandler.ListRunSummaries))
 			chatGroup.PUT("/sessions/:uuid/messages/:message_id/feedback", router.Wrapper(chatHandler.SetFeedback))
 		}
 		chatGroup.PUT("/sessions/:uuid", router.Wrapper(chatHandler.UpdateSession))

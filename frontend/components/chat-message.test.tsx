@@ -157,6 +157,15 @@ describe('recoverable chat history and streaming', () => {
     Element.prototype.scrollIntoView = vi.fn()
   })
 
+  it('does not show run history in the desktop conversation header', async () => {
+    doubles.isDesktop.mockReturnValue(true)
+    window.localStorage.setItem('alchemy.runLog', 'true')
+    renderSession(singleSession.id)
+
+    await screen.findByRole('textbox', { name: 'input.messageLabel' })
+    expect(screen.queryByText('title', { selector: 'summary' })).toBeNull()
+  })
+
   it('keeps one feedback row through hover and updates the selected rating', async () => {
     const user = userEvent.setup()
     const id = '99999999-9999-4999-8999-999999999999'

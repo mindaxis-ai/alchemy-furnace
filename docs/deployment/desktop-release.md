@@ -56,8 +56,11 @@ aggregate job runs this gate:
 5. Downloads the draft assets to an empty directory
    (`gh release download`) and runs the same verifier against them, so the
    published bytes are proven identical to the verified bytes.
-6. Only after the remote re-verification passes does
-   `gh release edit "$TAG" --draft=false --latest` publish the Release.
+6. The workflow leaves the verified release as a draft. Run the
+   [desktop functional baseline](../operations/desktop-release-baseline.md)
+   against the draft packages and record the results before publishing.
+   Publish a passing stable release with `gh release edit "$TAG" --draft=false --latest`.
+   For a prerelease, omit `--latest`.
 
 Any failure at any step keeps the Release a draft for inspection — it is never
 published and never marked `latest`. A failing package job skips the release

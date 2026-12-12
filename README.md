@@ -40,7 +40,7 @@ Alchemy Furnace explores more than a static character sheet. How can an agent de
 
 - **Install and use Skills** — Import a local Skill ZIP into the shared library or add a `SKILL.md` to a single agent. Enable the shared Skill for an agent, then use its full name in a request or start with `/skill name`. Imported scripts are never executed.
 - **Connect tools and review plans** — Connect a Streamable HTTP MCP server, allow tools per agent, and map a subset to each Skill. Review proposed tool calls step by step in chat.
-- **Use memory and local references** — Manage memories per agent, import reference text for retrieval with citations, and review run summaries and message feedback.
+- **Use memory and local references** — Manage memories per agent, import reference text for retrieval with citations, and submit feedback on replies.
 - **Schedule work and resume chat** — Schedule one-time or daily tasks in your local time while the desktop app is running. External tool actions wait for approval. Polish a draft in its original language or continue a supported interrupted chat run.
 
 ## Conversation orchestration
