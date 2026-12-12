@@ -316,6 +316,10 @@
   outline: 2px solid rgb(217 119 6 / 0.6);
   outline-offset: 1px;
 }
+/* The composer shows focus on its rounded container instead of the text area. */
+.is-desktop .chat-composer-input:focus-visible {
+  outline: none;
+}
 /* mac 风格细滚动条 */
 .is-desktop ::-webkit-scrollbar {
   width: 8px;

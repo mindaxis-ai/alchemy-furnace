@@ -1416,7 +1416,7 @@ function ChatInput({
 
   return (
     <div className="px-4 pb-4 pt-2 bg-background">
-      <div className="mx-auto max-w-3xl rounded-[20px] border border-border bg-card px-4 py-4 shadow-[0_7px_20px_rgb(151_75_51/0.12)] focus-within:border-primary/30 sm:px-5 sm:py-5">
+      <div className="mx-auto max-w-3xl rounded-[20px] border border-border bg-card px-4 py-4 shadow-[0_7px_20px_rgb(151_75_51/0.12)] focus-within:border-primary/45 focus-within:ring-1 focus-within:ring-primary/15 sm:px-5 sm:py-5">
         <div className="relative min-w-0">
           <textarea
             ref={textareaRef}
@@ -1434,7 +1434,7 @@ function ChatInput({
             }}
             aria-label={t('input.messageLabel')}
             placeholder={disabled ? t('input.readOnlyPlaceholder') : t(isGroup ? 'input.groupPlaceholder' : 'input.placeholder')}
-            className="block min-h-[88px] max-h-[200px] w-full resize-none border-0 bg-transparent p-0 text-base leading-7 text-foreground outline-none placeholder:text-foreground/70 sm:min-h-[104px]"
+            className="chat-composer-input block min-h-[88px] max-h-[200px] w-full resize-none border-0 bg-transparent p-0 text-base leading-7 text-foreground outline-none placeholder:text-foreground/70 sm:min-h-[104px]"
             rows={2}
           />
           {/* @ 补全浮层(飞书式) */}
