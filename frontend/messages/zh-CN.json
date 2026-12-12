@@ -1,12 +1,4 @@
 {
-  "chatRuns": {
-    "title": "运行记录",
-    "failed": "无法加载运行记录。",
-    "status": {
-      "pending": "待运行", "running": "运行中", "completed": "已完成",
-      "failed": "失败", "interrupted": "已中断", "cancelled": "已取消"
-    }
-  },
   "agentDocuments": {
     "title": "本地文档",
     "description": "此道人可从导入的文档检索相关片段，命中的片段会发送给已配置的模型。",
@@ -162,8 +154,6 @@
       "recentFailures": "最近接口失败",
       "noFailures": "暂无接口失败记录",
       "unknownError": "未知错误",
-      "runLogLabel": "显示运行记录",
-      "runLogDescription": "在论道顶部显示运行记录入口，可查看执行状态和耗时。",
       "promptDebugTitle": "Prompt 调试",
       "promptDebugLabel": "开启 Prompt 调试",
       "promptDebugDescription": "开启后，每条道人回答下方可展开查看本次实际发送给模型的提示词。仅保存在当前界面，不写入会话历史。"

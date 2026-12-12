@@ -3,7 +3,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Activity, Bug, Check, Clipboard, FileText, Loader2, RefreshCw, X } from 'lucide-react'
 import { useTranslations } from 'next-intl'
-import { getDefaultRunLogEnabled, getRunLogEnabled, setRunLogEnabled, subscribeRunLog } from '@/lib/run-log-pref'
 import { isDesktop } from '@/services/api'
 import { getDiagnostics, getDesktopRestartState, openDesktopRecovery, restartDesktopServices, type DesktopDiagnostics } from '@/services/diagnosticsService'
 import { listApiFailures, type RecentApiFailure } from '@/lib/diagnostics/recent-api-failures'
@@ -43,8 +42,6 @@ export function DiagnosticsPanel() {
     const timer = window.setTimeout(refresh, 0)
     return () => window.clearTimeout(timer)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const runLog = useSyncExternalStore(subscribeRunLog, getRunLogEnabled, getDefaultRunLogEnabled)
 
   if (!isDesktop()) return null
 
@@ -120,25 +117,6 @@ export function DiagnosticsPanel() {
                 className={`relative h-6 w-11 shrink-0 overflow-hidden rounded-full border p-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 ${promptDebug ? 'border-gold/70 bg-gold/70' : 'border-border bg-muted'}`}
               >
                 <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-background shadow-sm transition-transform ${promptDebug ? 'translate-x-5' : 'translate-x-0'}`} />
-              </button>
-            </div>
-            <div className="mt-4 flex items-center justify-between gap-4 border-t border-border pt-4">
-              <div className="flex min-w-0 items-start gap-3">
-                <FileText className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
-                <div className="min-w-0">
-                  <h2 className="font-serif text-base font-bold text-gold">{t('runLogLabel')}</h2>
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{t('runLogDescription')}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-label={t('runLogLabel')}
-                aria-checked={runLog}
-                onClick={() => setRunLogEnabled(!runLog)}
-                className={`relative h-6 w-11 shrink-0 overflow-hidden rounded-full border p-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 ${runLog ? 'border-gold/70 bg-gold/70' : 'border-border bg-muted'}`}
-              >
-                <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-background shadow-sm transition-transform ${runLog ? 'translate-x-5' : 'translate-x-0'}`} />
               </button>
             </div>
           </section>

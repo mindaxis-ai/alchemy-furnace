@@ -157,17 +157,12 @@ describe('recoverable chat history and streaming', () => {
     Element.prototype.scrollIntoView = vi.fn()
   })
 
-  it('shows run records only while the desktop display preference is enabled', async () => {
+  it('does not show run history in the desktop conversation header', async () => {
     doubles.isDesktop.mockReturnValue(true)
+    window.localStorage.setItem('alchemy.runLog', 'true')
     renderSession(singleSession.id)
+
     await screen.findByRole('textbox', { name: 'input.messageLabel' })
-    expect(screen.queryByText('title', { selector: 'summary' })).toBeNull()
-    const { setRunLogEnabled } = await import('@/lib/run-log-pref')
-
-    act(() => setRunLogEnabled(true))
-    expect(screen.getByText('title', { selector: 'summary' })).toBeVisible()
-
-    act(() => setRunLogEnabled(false))
     expect(screen.queryByText('title', { selector: 'summary' })).toBeNull()
   })
 

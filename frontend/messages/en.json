@@ -1,12 +1,4 @@
 {
-  "chatRuns": {
-    "title": "Run history",
-    "failed": "Could not load runs.",
-    "status": {
-      "pending": "Pending", "running": "Running", "completed": "Completed",
-      "failed": "Failed", "interrupted": "Interrupted", "cancelled": "Cancelled"
-    }
-  },
   "agentDocuments": {
     "title": "Local documents",
     "description": "This agent can retrieve relevant excerpts from imported documents. Selected excerpts are sent to the configured model.",
@@ -162,8 +154,6 @@
       "recentFailures": "Recent API failures",
       "noFailures": "No recent API failures",
       "unknownError": "Unknown error",
-      "runLogLabel": "Show run records",
-      "runLogDescription": "Show run records in chat to inspect execution status and duration.",
       "promptDebugTitle": "Prompt debugging",
       "promptDebugLabel": "Enable prompt debugging",
       "promptDebugDescription": "When enabled, each daoist reply can reveal the exact prompt sent to its model. Debug data stays in the current view and is not saved to chat history."
