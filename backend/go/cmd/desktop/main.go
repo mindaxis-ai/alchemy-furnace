@@ -12,10 +12,11 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
+	"runtime"
+	"sync"
 
 	"github.com/gin-gonic/gin"
-	"os"
-	"sync"
 
 	"github.com/alchemy-furnace/server/internal/configuration"
 	"github.com/alchemy-furnace/server/internal/configuration/loader"
@@ -35,7 +36,6 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
-	"runtime"
 )
 
 // newRedirectHandler webview 资源处理器: 任何请求都返回 200 + JS 跳转到 http origin
@@ -66,21 +66,6 @@ func main() {
 	}
 	gin.SetMode(gin.ReleaseMode)
 
-	// T3 重构: 先开窗,engineproc 走 goroutine,AssetServer 走 splash 三态
-	// 就绪口径: engineproc.Start 成功(DB 在主线程同步 init 几百毫秒,挪回避免 race
-	// 与 GetDB() log.Fatal 冲突;engineproc 3-5s 才是 splash 价值所在)
-	var readyMu sync.Mutex
-	var readyOK bool
-	var readyErr error
-	var stopEngine func()
-	stopPython := func() {
-		readyMu.Lock()
-		stop := stopEngine
-		readyMu.Unlock()
-		if stop != nil {
-			stop()
-		}
-	}
 	if err := dao.InitDatabase(&configuration.Configuration.Database); err != nil {
 		log.Fatalf("[炼丹炉] 初始化数据库失败: %v", err)
 	}
@@ -95,14 +80,6 @@ func main() {
 	if err := dao.GrantStarterPills(dao.GetDB()); err != nil {
 		log.Fatalf("[炼丹炉] 初始化内置金丹赠送失败: %v", err)
 	}
-	go func() {
-		_, stop, err := engineproc.Start(context.Background())
-		readyMu.Lock()
-		stopEngine = stop
-		readyOK, readyErr = err == nil, err
-		readyMu.Unlock()
-	}()
-
 	tok := make([]byte, 32)
 	if _, err := rand.Read(tok); err != nil {
 		log.Fatalf("[炼丹炉] token 生成失败: %v", err)
@@ -114,9 +91,10 @@ func main() {
 		log.Fatalf("[炼丹炉] 端口监听失败: %v", err)
 	}
 	addr := ln.Addr().String()
+	var services *desktopServices
 	engine, err := web.NewEngine(true, middleware.DesktopGuard(token, addr), func(c *gin.Context) {
 		if c.FullPath() == "/api/v1/update/apply" {
-			c.Request = c.Request.WithContext(updater.WithBeforeRestart(c.Request.Context(), stopPython))
+			c.Request = c.Request.WithContext(updater.WithBeforeRestart(c.Request.Context(), services.stopForUpdate))
 		}
 	})
 	if err != nil {
@@ -132,20 +110,34 @@ func main() {
 	RegisterExportSaveEndpoints(engine)
 	// 桌面外部链接: open-url 交给系统默认浏览器(WKWebView 不实现 target=_blank)
 	RegisterOpenExternalEndpoints(engine)
+	services = newDesktopServices(context.Background(), addr, engine, func(ctx context.Context) (func(), error) {
+		_, stop, err := engineproc.Start(ctx)
+		return stop, err
+	})
+	restart := func() bool { return services.start(nil) }
+	engine.POST("/api/v1/desktop/services/restart", middleware.DesktopGuard(token, addr), func(c *gin.Context) {
+		// Keep the connection alive until the acknowledgement is sent.
+		restart()
+		c.JSON(http.StatusAccepted, gin.H{"code": 0})
+	})
+	engine.GET("/api/v1/desktop/services/status", middleware.DesktopGuard(token, addr), func(c *gin.Context) {
+		ready, err := services.status()
+		state := "pending"
+		if err != nil {
+			state = "failed"
+		} else if ready {
+			state = "ready"
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "data": state})
+	})
 	schedulerCtx, stopScheduler := context.WithCancel(context.Background())
 	defer stopScheduler()
 	handler.NewChat().StartScheduler(schedulerCtx, engine.Group("/api/v1", middleware.DesktopGuard(token, addr)), func() bool {
-		readyMu.Lock()
-		defer readyMu.Unlock()
-		return readyOK
+		ready, _ := services.status()
+		return ready
 	})
-	srv := &http.Server{Handler: engine}
-	go func() {
-		log.Printf("[炼丹炉] 桌面服务已就绪: http://%s", addr)
-		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
-			log.Printf("[炼丹炉] 桌面服务退出: %v", err)
-		}
-	}()
+	services.start(ln)
+	log.Printf("[炼丹炉] 桌面服务已就绪: http://%s", addr)
 
 	// T5c: 加载上次窗口状态(nil=默认 1280x800 居中);wails v2 options.App 无 X/Y,只能恢复 W/H
 	ws := loadWindowState()
@@ -172,10 +164,6 @@ func main() {
 		// mac: 通顶内容,红绿灯 inset 悬浮(任务 T2)
 		Mac: &mac.Options{
 			TitleBar: mac.TitleBarHiddenInset(),
-			About: &mac.AboutInfo{
-				Title:   desktopidentity.DisplayName,
-				Message: "Alchemy Furnace\n作者 / Author: yusanwen-code\nhttps://github.com/mindaxis-ai/alchemy-furnace",
-			},
 			// T5a 毛玻璃前提: webview 透明才能透出桌面
 			WebviewIsTransparent: true,
 		},
@@ -191,7 +179,8 @@ func main() {
 				// ready 时跳到真 origin (T2 已加 platform 参数)
 				func() string { return fmt.Sprintf("http://%s/?token=%s&platform=%s", addr, token, runtime.GOOS) },
 				// readiness 读 goroutine 写出的共享状态
-				func() (bool, error) { readyMu.Lock(); defer readyMu.Unlock(); return readyOK, readyErr },
+				services.status,
+				restart,
 			),
 		},
 		SingleInstanceLock: &options.SingleInstanceLock{UniqueId: desktopidentity.BundleID},
@@ -211,10 +200,7 @@ func main() {
 				log.Printf("[炼丹炉] 保存窗口状态失败: %v", err)
 			}
 			lifecycle.Shutdown()
-			if err := srv.Shutdown(ctx); err != nil && err != http.ErrServerClosed {
-				log.Printf("[炼丹炉] 关闭桌面服务: %v", err)
-			}
-			stopPython()
+			services.close()
 			dao.CloseDatabase()
 		})
 	}

@@ -13,12 +13,16 @@
 
 运行：cd backend/python && .venv/bin/python -m pytest app/tests/test_request_credentials.py -q
 """
+import asyncio
 import json
 from types import SimpleNamespace
 
 import pytest
 
+from fastapi import HTTPException
+from app.api import chat as chat_api
 from app.core.config import settings
+from app.models.schemas import ChatCompletionRequest
 from app.services import chat_service as chat_module
 from app.services import language_synthesis_service as synthesis_module
 from app.services.chat_service import ChatService, map_llm_error, mask_api_key
@@ -123,6 +127,45 @@ class TestChatCompletionCredentials:
 
 
 # ==================== 2. 合成服务：调用级凭证 ====================
+
+
+@pytest.mark.parametrize(
+    "connection_test, finish_reason, reasoning_content, succeeds",
+    [
+        (True, "length", "thinking", True),
+        (False, "length", "thinking", False),
+        (True, "stop", None, False),
+        (True, "length", None, False),
+    ],
+)
+def test_chat_completion_with_empty_answer(
+    monkeypatch, connection_test, finish_reason, reasoning_content, succeeds
+):
+    monkeypatch.setattr(settings, "openai_api_key", "sk-connection-test-fixture")
+    service = ChatService(base_url="https://api.deepseek.com/v1")
+    monkeypatch.setattr(chat_api, "chat_service", service)
+
+    async def create(**kwargs):
+        message = SimpleNamespace(content=None, reasoning_content=reasoning_content)
+        choice = SimpleNamespace(message=message, finish_reason=finish_reason)
+        return SimpleNamespace(choices=[choice], usage=None)
+
+    monkeypatch.setattr(service.async_client.chat.completions, "create", create)
+    request = ChatCompletionRequest(
+        messages=[{"role": "user", "content": "ping"}],
+        model="deepseek-flash",
+        max_tokens=1,
+        connection_test=connection_test,
+    )
+
+    if succeeds:
+        response = asyncio.run(chat_api.chat_completion(request))
+        assert response.code == 0
+        assert response.data["content"] == ""
+    else:
+        with pytest.raises(HTTPException, match="EMPTY_RESPONSE") as error:
+            asyncio.run(chat_api.chat_completion(request))
+        assert error.value.status_code == 500
 
 
 class TestSynthesisCredentials:

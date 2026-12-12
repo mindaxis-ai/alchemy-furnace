@@ -15,6 +15,7 @@ import (
 
 	"github.com/alchemy-furnace/server/internal/behavior"
 	"github.com/alchemy-furnace/server/internal/configuration"
+	"github.com/alchemy-furnace/server/internal/engineendpoint"
 	"github.com/alchemy-furnace/server/internal/errors"
 	iservice "github.com/alchemy-furnace/server/internal/interface/service"
 	"github.com/alchemy-furnace/server/internal/service/credential"
@@ -217,7 +218,7 @@ func (s *Trial) Chat(ctx context.Context, req *iservice.TrialChatRequest) (*iser
 	}
 	jsonBody, _ := json.Marshal(reqBody)
 
-	url := fmt.Sprintf("%s/api/v1/chat/completions", configuration.Configuration.PythonEngine.BaseURL)
+	url := fmt.Sprintf("%s/api/v1/chat/completions", engineendpoint.Current())
 	httpReq, rerr := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewBuffer(jsonBody))
 	if rerr != nil {
 		return nil, errors.ErrorServerInternalError("service.trial.chat_build_request")

@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Activity, Bug, Check, Clipboard, FileText, Loader2, RefreshCw, X } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { isDesktop } from '@/services/api'
-import { getDiagnostics, type DesktopDiagnostics } from '@/services/diagnosticsService'
+import { getDiagnostics, getDesktopRestartState, openDesktopRecovery, restartDesktopServices, type DesktopDiagnostics } from '@/services/diagnosticsService'
 import { listApiFailures, type RecentApiFailure } from '@/lib/diagnostics/recent-api-failures'
 import {
   getDefaultPromptDebugEnabled,
@@ -20,6 +20,8 @@ export function DiagnosticsPanel() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [restarting, setRestarting] = useState(false)
+  const [restarted, setRestarted] = useState(false)
   const promptDebug = useSyncExternalStore(
     subscribePromptDebug,
     getPromptDebugEnabled,
@@ -31,6 +33,7 @@ export function DiagnosticsPanel() {
     setError(null)
     setFailures(listApiFailures())
     getDiagnostics().then(setData).catch((e: unknown) => {
+      setData(null)
       setError(e instanceof Error ? e.message : t('loadFailed'))
     }).finally(() => setLoading(false))
   }
@@ -42,9 +45,43 @@ export function DiagnosticsPanel() {
 
   if (!isDesktop()) return null
 
+  const restart = async () => {
+    setRestarting(true)
+    setRestarted(false)
+    setError(null)
+    try {
+      await restartDesktopServices()
+    } catch {
+      setRestarting(false)
+      setError(t('restartFailed'))
+      return
+    }
+    const deadline = Date.now() + 85_000
+    while (Date.now() < deadline) {
+      await new Promise(resolve => window.setTimeout(resolve, 900))
+      try {
+        const state = await getDesktopRestartState()
+        if (state === 'failed') break
+        if (state !== 'ready') continue
+        const status = await getDiagnostics()
+        setData(status)
+        if (status.go_gateway === 'ok' && status.python_engine === 'ok') {
+          setRestarting(false)
+          setRestarted(true)
+          return
+        }
+      } catch {
+        setData(null)
+      }
+    }
+    setRestarting(false)
+    setError(t('restartFailed'))
+  }
+
   const copySummary = async () => {
     const summary = [
       `${t('title')}`,
+      `${t('gateway')}: ${data ? 'ok' : t('unknown')}`,
       `${t('python')}: ${data?.python_engine ?? t('unknown')}`,
       `${t('logDir')}: ${data?.log_dir ?? '-'}`,
       ...failures.slice(0, 10).map(f => `${f.at} ${f.method} ${f.path} ${f.status} ${f.errorCode ?? '-'} ${f.requestId ?? '-'}`),
@@ -84,10 +121,46 @@ export function DiagnosticsPanel() {
             </div>
           </section>
           <section className="dao-card p-5">
-            <div className="mb-4 flex items-center justify-between gap-3"><h2 className="font-serif text-base font-bold text-gold">{t('serviceStatus')}</h2><span className="inline-flex items-center gap-1 text-xs text-sage">{data?.python_engine === 'ok' ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5 text-primary" />}{data?.python_engine === 'ok' ? t('running') : t('unavailable')}</span></div>
+            <h2 className="font-serif text-base font-bold text-gold">{t('serviceStatus')}</h2>
+            <div className="my-4 grid gap-2 sm:grid-cols-2">
+              {[
+                { label: t('gateway'), available: !!data },
+                { label: t('python'), available: data?.python_engine === 'ok' },
+              ].map(({ label, available }) => (
+                <div key={label} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm">
+                  <span>{label}</span>
+                  <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                    {restarting ? <Loader2 className="size-3.5 animate-spin" /> : available ? <Check className="size-3.5 text-sage" /> : <X className="size-3.5 text-primary" />}
+                    {t(restarting ? 'restarting' : loading ? 'loading' : available ? 'running' : 'unavailable')}
+                  </span>
+                </div>
+              ))}
+            </div>
             {error && <p role="alert" className="mb-3 text-sm text-primary">{error}</p>}
-            <div className="space-y-2 text-xs text-muted-foreground"><p>{t('logDir')}: <code className="break-all text-foreground">{data?.log_dir ?? '-'}</code></p><p>{t('appLog')}: <code className="break-all text-foreground">{data?.app_log ?? '-'}</code></p><p>{t('pythonLog')}: <code className="break-all text-foreground">{data?.python_log ?? '-'}</code></p></div>
-            <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={refresh} className="dao-btn-ghost"><RefreshCw className="h-4 w-4" />{t('refresh')}</button><button type="button" onClick={copySummary} className="dao-btn-primary">{copied ? <Check className="h-4 w-4" /> : <Clipboard className="h-4 w-4" />}{copied ? t('copied') : t('copy')}</button></div>
+            {restarted && <p role="status" className="mb-3 text-sm text-sage">{t('restarted')}</p>}
+            <div className="space-y-2 text-xs text-muted-foreground">
+              <p>{t('logDir')}: <code className="break-all text-foreground">{data?.log_dir ?? '-'}</code></p>
+              <p>{t('appLog')}: <code className="break-all text-foreground">{data?.app_log ?? '-'}</code></p>
+              <p>{t('pythonLog')}: <code className="break-all text-foreground">{data?.python_log ?? '-'}</code></p>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {data || restarting ? (
+                <button type="button" disabled={loading || restarting} onClick={() => void restart()} className="dao-btn-primary">
+                  <RefreshCw className={`size-4 ${restarting ? 'animate-spin' : ''}`} />
+                  {t(restarting ? 'restarting' : 'restart')}
+                </button>
+              ) : (
+                <button type="button" onClick={openDesktopRecovery} className="dao-btn-primary">{t('recover')}</button>
+              )}
+              <button type="button" disabled={loading || restarting} onClick={refresh} className="dao-btn-ghost">
+                <RefreshCw className="size-4" />{t('refresh')}
+              </button>
+              <button type="button" onClick={() => void copySummary()} className="dao-btn-ghost">
+                {copied ? <Check className="size-4" /> : <Clipboard className="size-4" />}
+                {t(copied ? 'copied' : 'copy')}
+              </button>
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">{t('restartHint')}</p>
           </section>
           <section className="dao-card p-5"><div className="mb-4 flex items-center gap-2"><FileText className="h-4 w-4 text-gold" /><h2 className="font-serif text-base font-bold text-gold">{t('recentFailures')}</h2></div>{failures.length === 0 ? <p className="text-sm text-muted-foreground">{t('noFailures')}</p> : <div className="space-y-2">{failures.map((f, i) => <div key={`${f.at}-${i}`} className="rounded-lg border border-border/70 p-3 text-xs"><div className="flex flex-wrap justify-between gap-2"><span>{f.method} {f.path}</span><span className="text-primary">{f.status} · {f.category}</span></div><div className="mt-1 break-all text-muted-foreground">{f.errorCode ?? t('unknownError')} · {f.requestId ?? '-'}</div></div>)}</div>}</section>
         </div>

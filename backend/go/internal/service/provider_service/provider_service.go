@@ -306,7 +306,7 @@ func (s *ProviderService) DeleteProvider(ctx context.Context, uid uuid.UUID) err
 	return nil
 }
 
-// TestConnection 以供应商凭证发起一次最小 LLM 调用(max_tokens=1),测量延迟
+// TestConnection 以供应商凭证发起一次短 LLM 调用，测量延迟。
 // modelName 空时回退该供应商下第一个启用模型;失败结果包裹在 TestConnectionResult 中返回(非 errors.Error)
 func (s *ProviderService) TestConnection(ctx context.Context, uid uuid.UUID, modelName string) (*model.TestConnectionResult, errors.Error) {
 	p, err := s.provider.TakeProviderByUUID(ctx, uid)
@@ -329,9 +329,10 @@ func (s *ProviderService) TestConnection(ctx context.Context, uid uuid.UUID, mod
 	}
 
 	reqBody := map[string]interface{}{
-		"model":      modelName,
-		"messages":   []map[string]string{{"role": "user", "content": "ping"}},
-		"max_tokens": 1,
+		"model":           modelName,
+		"messages":        []map[string]string{{"role": "user", "content": "Reply with OK."}},
+		"max_tokens":      16,
+		"connection_test": true,
 	}
 	if p.BaseURL != "" {
 		reqBody["base_url"] = p.BaseURL

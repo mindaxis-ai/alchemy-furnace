@@ -108,12 +108,14 @@ func TestLifecycleShowMainWindowUnminimiseThenShow(t *testing.T) {
 	require.Equal(t, 1, win.shows)
 }
 
-// 关于对话框: context 可用时打开
-func TestLifecycleShowAboutOpensDialog(t *testing.T) {
+// 关于入口恢复主窗口，再打开设置页。
+func TestLifecycleShowAboutRestoresMainWindow(t *testing.T) {
 	l, win, _ := newLifecycleFixture(nil)
 	require.NoError(t, l.Start(context.Background()))
 	l.ShowAbout()
 	require.Equal(t, 1, win.abouts)
+	require.Equal(t, 1, win.shows)
+	require.Equal(t, 1, win.unminimises)
 }
 
 // RequestQuit 只触发一次 Quit; 二次调用无动作

@@ -1415,7 +1415,7 @@ function ChatInput({
 
   return (
     <div className="px-4 pb-4 pt-2 bg-background">
-      <div className="mx-auto max-w-3xl rounded-3xl border border-input bg-card p-3 shadow-[0_4px_20px_rgba(30,64,100,0.06)] focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/10">
+      <div className="mx-auto max-w-3xl rounded-[26px] border border-input bg-card p-3 shadow-[0_4px_20px_rgba(57,42,27,0.06)] transition-colors focus-within:border-[#dd978e] focus-within:ring-2 focus-within:ring-[#dd978e]/20">
         <div className="relative min-w-0">
           <textarea
             ref={textareaRef}
@@ -1433,7 +1433,7 @@ function ChatInput({
             }}
             aria-label={t('input.messageLabel')}
             placeholder={disabled ? t('input.readOnlyPlaceholder') : t(isGroup ? 'input.groupPlaceholder' : 'input.placeholder')}
-            className="block w-full resize-none border-0 bg-transparent px-2 py-2 text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground min-h-[72px] max-h-[200px]"
+            className="block min-h-[74px] max-h-[200px] w-full resize-none border-0 bg-transparent px-2 py-2.5 text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground focus:outline-2 focus:-outline-offset-1 focus:outline-[#e8aa72]"
             rows={2}
           />
           {/* @ 补全浮层(飞书式) */}
@@ -1476,7 +1476,7 @@ function ChatInput({
             </div>
           </section>
         )}
-        <div className="mt-2 flex items-center justify-end gap-2">
+        <div className="mt-1.5 flex items-center justify-end gap-2">
           {polishFailed && <span role="alert" className="text-xs text-destructive">{t('input.polishFailed')}</span>}
           {mcpStatus && <span role="status" className="text-xs text-muted-foreground">{t(mcpStatus === 'failed' ? 'input.mcpFailed' : 'input.mcpNone')}</span>}
           {mcpEnabled && (

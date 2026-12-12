@@ -55,6 +55,7 @@ type DiagnosticsResponse struct {
 	AppLog       string `json:"app_log"`
 	PythonLog    string `json:"python_log"`
 	PythonEngine string `json:"python_engine"`
+	GoGateway    string `json:"go_gateway"`
 }
 
 func (cls *System) Diagnostics(_ *gin.Context) (response.Code, any, error) {
@@ -71,5 +72,6 @@ func (cls *System) Diagnostics(_ *gin.Context) (response.Code, any, error) {
 		AppLog:       filepath.Join(logger.LogDir(dir), "app.log"),
 		PythonLog:    filepath.Join(logger.LogDir(dir), "python.log"),
 		PythonEngine: pythonEngine,
+		GoGateway:    "ok",
 	}, nil
 }
