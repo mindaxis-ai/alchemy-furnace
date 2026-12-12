@@ -28,6 +28,7 @@ import {
   ChevronDown,
   Bot,
   ArrowUp,
+  WandSparkles,
   X,
   Menu,
   Sparkles,
@@ -1415,7 +1416,7 @@ function ChatInput({
 
   return (
     <div className="px-4 pb-4 pt-2 bg-background">
-      <div className="mx-auto max-w-3xl rounded-[26px] border border-input bg-card p-3 shadow-[0_4px_20px_rgba(57,42,27,0.06)] transition-colors focus-within:border-[#dd978e] focus-within:ring-2 focus-within:ring-[#dd978e]/20">
+      <div className="mx-auto max-w-3xl rounded-[20px] border border-border bg-card px-4 py-4 shadow-[0_7px_20px_rgb(151_75_51/0.12)] focus-within:border-primary/30 sm:px-5 sm:py-5">
         <div className="relative min-w-0">
           <textarea
             ref={textareaRef}
@@ -1433,7 +1434,7 @@ function ChatInput({
             }}
             aria-label={t('input.messageLabel')}
             placeholder={disabled ? t('input.readOnlyPlaceholder') : t(isGroup ? 'input.groupPlaceholder' : 'input.placeholder')}
-            className="block min-h-[74px] max-h-[200px] w-full resize-none border-0 bg-transparent px-2 py-2.5 text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground focus:outline-2 focus:-outline-offset-1 focus:outline-[#e8aa72]"
+            className="block min-h-[88px] max-h-[200px] w-full resize-none border-0 bg-transparent p-0 text-base leading-7 text-foreground outline-none placeholder:text-foreground/70 sm:min-h-[104px]"
             rows={2}
           />
           {/* @ 补全浮层(飞书式) */}
@@ -1476,7 +1477,16 @@ function ChatInput({
             </div>
           </section>
         )}
-        <div className="mt-1.5 flex items-center justify-end gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void polish()}
+            disabled={disabled || streaming || polishing || proposing || !value.trim()}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background px-3 text-sm text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-65"
+          >
+            <WandSparkles className="size-4" aria-hidden="true" />
+            {t(polishing ? 'input.polishing' : 'input.polish')}
+          </button>
           {polishFailed && <span role="alert" className="text-xs text-destructive">{t('input.polishFailed')}</span>}
           {mcpStatus && <span role="status" className="text-xs text-muted-foreground">{t(mcpStatus === 'failed' ? 'input.mcpFailed' : 'input.mcpNone')}</span>}
           {mcpEnabled && (
@@ -1486,19 +1496,15 @@ function ChatInput({
               {t(proposing ? 'input.mcpPreparing' : 'input.mcpUse')}
             </button>
           )}
+          <span className="ms-auto min-w-0 flex-1 text-end text-xs leading-snug text-muted-foreground">
+            {disabledReason || t(isGroup ? 'input.helpGroup' : 'input.help')}
+          </span>
           <button
             type="button"
-            onClick={() => void polish()}
-            disabled={disabled || streaming || polishing || proposing || !value.trim()}
-            className="h-8 rounded-full px-3 text-sm text-foreground transition-colors hover:bg-accent disabled:opacity-40"
-          >
-            {t(polishing ? 'input.polishing' : 'input.polish')}
-          </button>
-          <button
             aria-label={streaming ? t('input.stop') : t('input.send')}
             onClick={streaming ? onStop : send}
             disabled={!streaming && (disabled || !value.trim())}
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-colors hover:bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-30"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors enabled:hover:bg-primary/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60"
             title={streaming ? t('input.stop') : t('input.send')}
           >
             {streaming ? (
@@ -1509,9 +1515,6 @@ function ChatInput({
           </button>
         </div>
       </div>
-      <p className={`mt-2 break-words text-center text-[10px] ${disabledReason ? 'text-gold/80' : 'text-sage/70'}`}>
-        {disabledReason || t(isGroup ? 'input.helpGroup' : 'input.help')}
-      </p>
     </div>
   )
 }
