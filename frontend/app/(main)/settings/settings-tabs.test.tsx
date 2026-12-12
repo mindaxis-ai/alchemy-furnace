@@ -51,7 +51,7 @@ describe('SettingsTabs about panel external link', () => {
   it('keeps the GitHub link as a plain anchor with target=_blank in web mode', async () => {
     render(<SettingsTabs />)
     const link = screen.getByText('githubRepo').closest('a')
-    expect(screen.getByText(REPO_URL)).toBeVisible()
+    expect(screen.getByText('mindaxis-ai/alchemy-furnace')).toBeVisible()
     expect(screen.getByText('yusanwen-code')).toBeVisible()
     expect(link).toHaveAttribute('href', REPO_URL)
     expect(link).toHaveAttribute('target', '_blank')
@@ -74,8 +74,21 @@ describe('SettingsTabs about panel external link', () => {
     expect(td.openExternalUrl).toHaveBeenCalledWith(REPO_URL)
   })
 
-  it('shows the current desktop stack', () => {
+  it.each([
+    ['officialWebsite', 'https://mindaxis-ai.pages.dev/alchemy-furnace/'],
+    ['author', 'https://github.com/yusanwen-code'],
+  ])('opens the %s link in the system browser', async (label, url) => {
+    document.documentElement.classList.add('is-desktop')
     render(<SettingsTabs />)
+    const link = await screen.findByRole('link', { name: new RegExp(label) })
+    expect(link).toHaveAttribute('href', url)
+    fireEvent.click(link)
+    expect(td.openExternalUrl).toHaveBeenCalledExactlyOnceWith(url)
+  })
+
+  it('keeps the desktop stack in expandable technical details', () => {
+    render(<SettingsTabs />)
+    expect(screen.getByText('technicalDetails').closest('details')).not.toHaveAttribute('open')
     expect(screen.getByText('Wails 2')).toBeInTheDocument()
     expect(screen.getByText('Python · FastAPI · LangGraph')).toBeInTheDocument()
     expect(screen.getByText('SQLite')).toBeInTheDocument()

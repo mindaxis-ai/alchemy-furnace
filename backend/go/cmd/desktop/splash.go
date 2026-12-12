@@ -2,7 +2,7 @@
 // 文档固定加载一次,页面 JS 轮询 /__alchemy_boot_status 拿状态:
 // pending: 炉火动画等待 engineproc + DB 就绪
 // ready:   JS window.location.replace 跳到真 origin(沿用 newRedirectHandler 的坑注释: WKWebView 跨 scheme 302 不跟随)
-// error:   停火 + 折叠故障详情 + 复制按钮(不提供 reload 重试——刷新不能重启已失败的引擎)
+// error:   停火 + 故障详情 + 重启内置服务
 // 完全自包含内联 CSS/SVG/JS,无外部资源(防 wails asset server 还没起就 404)
 package desktop
 
@@ -142,7 +142,7 @@ footer {
   letter-spacing: .12em;
 }
 .error-actions { margin-top: 22px; max-width: 420px; }
-.copy-error {
+.copy-error, .retry-boot {
   padding: 9px 15px;
   color: var(--boot-ink);
   background: transparent;
@@ -197,6 +197,7 @@ body[data-state="error"] .heat-line span { opacity: .12; animation: none; }
         <p class="status-secondary">本地引擎启动后将自动进入</p>
       </div>
       <div class="error-actions" hidden>
+        <button type="button" class="retry-boot">重试启动服务</button>
         <button type="button" class="copy-error">复制故障信息</button>
         <details><summary>故障详情</summary><pre class="error-detail"></pre></details>
         <textarea class="error-fallback" readonly hidden aria-label="可复制的故障信息"></textarea>
@@ -259,6 +260,7 @@ const primary = document.querySelector(".status-primary");
 const secondary = document.querySelector(".status-secondary");
 const detail = document.querySelector(".error-detail");
 const actions = document.querySelector(".error-actions");
+const retryButton = document.querySelector(".retry-boot");
 const copyButton = document.querySelector(".copy-error");
 const fallback = document.querySelector(".error-fallback");
 let pollDelay = 450;
@@ -271,7 +273,7 @@ function showError(message) {
   statusRegion.setAttribute("aria-live", "assertive");
   title.textContent = "炉火未成";
   primary.textContent = "丹炉未能正常启动";
-  secondary.textContent = "请关闭应用后重新打开；如仍失败，请复制故障信息";
+  secondary.textContent = "请重试启动服务；如仍失败，可复制故障信息";
   detail.textContent = lastError;
   actions.hidden = false;
 }
@@ -295,6 +297,29 @@ async function pollStatus() {
   }
   window.setTimeout(pollStatus, pollDelay);
 }
+
+retryButton.addEventListener("click", async () => {
+  retryButton.disabled = true;
+  try {
+    const response = await fetch("./__alchemy_boot_retry", {
+      method: "POST",
+      headers: { "X-Alchemy-Boot-Action": "retry" }
+    });
+    if (!response.ok) throw new Error("无法重试启动");
+    body.dataset.state = "pending";
+    title.textContent = "启 炉";
+    primary.textContent = "正在重新启动服务";
+    secondary.textContent = "本地服务就绪后将自动进入";
+    statusRegion.setAttribute("role", "status");
+    statusRegion.setAttribute("aria-live", "polite");
+    actions.hidden = true;
+    pollStatus();
+  } catch (_error) {
+    showError("无法重试启动，请复制日志或重新打开应用");
+  } finally {
+    retryButton.disabled = false;
+  }
+});
 
 copyButton.addEventListener("click", async () => {
   const text = "炼丹炉启动失败\n" + lastError;
@@ -338,10 +363,19 @@ func writeSplashDocument(w http.ResponseWriter) {
 // - readiness 由调用方提供(查询 engineproc.Start + DB 是否就绪,可能为 nil 表示直接走 ready 路径)
 // - target 提供 ready 时的跳转 URL
 // 路由:GET /__alchemy_boot_status -> JSON 探针;其他路径 -> 启动文档(只加载一次,页面 JS 轮询)
-func newSplashHandler(target func() string, readiness func() (bool, error)) http.Handler {
+func newSplashHandler(target func() string, readiness func() (bool, error), retry ...func() bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == splashStatusPath {
+		switch r.URL.Path {
+		case splashStatusPath:
 			writeSplashStatus(w, resolveSplashStatus(target, readiness))
+			return
+		case "/__alchemy_boot_retry":
+			if len(retry) == 0 || r.Method != http.MethodPost || r.Header.Get("X-Alchemy-Boot-Action") != "retry" {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			retry[0]()
+			w.WriteHeader(http.StatusAccepted)
 			return
 		}
 		writeSplashDocument(w)

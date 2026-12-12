@@ -14,7 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/alchemy-furnace/server/internal/configuration"
 	"github.com/alchemy-furnace/server/internal/engineendpoint"
 	"github.com/alchemy-furnace/server/internal/paths"
 )
@@ -65,74 +64,101 @@ func pickPort() (int, error) {
 	return ln.Addr().(*net.TCPAddr).Port, nil
 }
 
-// waitHealthy 轮询 /health,200 即就绪;超时返回 error
+// waitHealthy waits for the embedded engine to accept requests.
 func waitHealthy(ctx context.Context, baseURL string, timeout time.Duration) error {
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		req, err := http.NewRequestWithContext(ctx, "GET", baseURL+"/health", nil)
+	return waitForProcessHealth(ctx, baseURL, timeout, nil)
+}
+
+func waitForProcessHealth(ctx context.Context, baseURL string, timeout time.Duration, exited <-chan struct{}) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	client := &http.Client{Timeout: time.Second}
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/health", nil)
+		if err != nil {
+			return err
+		}
+		resp, err := client.Do(req)
 		if err == nil {
-			resp, err := http.DefaultClient.Do(req)
-			if err == nil {
-				resp.Body.Close()
-				if resp.StatusCode == 200 {
-					return nil
-				}
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return nil
 			}
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(500 * time.Millisecond):
+		case <-exited:
+			return fmt.Errorf("Python 进程在就绪前退出，请查看 Python 日志")
+		case <-ticker.C:
 		}
 	}
-	return fmt.Errorf("Python 引擎健康检查超时(%s)", timeout)
 }
 
-// Start 拉起 uvicorn 并就绪等待;stop 由 Wails OnShutdown 调用(杀进程组)
+// Start launches Python and returns a bounded, idempotent graceful stop.
 func Start(ctx context.Context) (baseURL string, stop func(), err error) {
 	root, err := ResolveRuntimeRoot()
 	if err != nil {
 		return "", nil, fmt.Errorf("定位 Python 运行时失败: %w", err)
 	}
-	var cmd *exec.Cmd
+	dataDir, err := paths.DataDir()
+	if err != nil {
+		return "", nil, fmt.Errorf("定位日志目录失败: %w", err)
+	}
 	for attempt := 0; attempt < 3; attempt++ {
-		port, perr := pickPort()
-		if perr != nil {
-			err = perr
+		if err := ctx.Err(); err != nil {
+			return "", nil, err
+		}
+		port, portErr := pickPort()
+		if portErr != nil {
+			err = portErr
 			continue
 		}
-		cmd = exec.CommandContext(ctx, pythonBin(root),
-			"-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", fmt.Sprint(port))
+		cmd := exec.Command(pythonBin(root), "-m", "app.desktop_engine", "--port", fmt.Sprint(port))
 		cmd.Dir = filepath.Join(root, "engine")
-		dataDir, derr := paths.DataDir()
-		if derr != nil {
-			err = fmt.Errorf("定位日志目录失败: %w", derr)
-			continue
+		input, pipeErr := cmd.StdinPipe()
+		if pipeErr != nil {
+			return "", nil, fmt.Errorf("建立 Python 停机管道: %w", pipeErr)
 		}
-		pythonLog, lerr := newPythonLogWriter(filepath.Join(dataDir, "logs", "python.log"))
-		if lerr != nil {
-			err = fmt.Errorf("打开 Python 日志失败: %w", lerr)
-			continue
+		pythonLog, logErr := newPythonLogWriter(filepath.Join(dataDir, "logs", "python.log"))
+		if logErr != nil {
+			_ = input.Close()
+			return "", nil, fmt.Errorf("打开 Python 日志失败: %w", logErr)
 		}
-		cmd.Stdout = pythonLog
-		cmd.Stderr = pythonLog
-		// 过滤污染 env: 父 shell 的 LOG_FORMAT=json / 自定义 %-style 配置会让 uvicorn 崩溃
+		cmd.Stdout, cmd.Stderr = pythonLog, pythonLog
 		cmd.Env = pythonProcessEnv(os.Environ())
-		setProcGroup(cmd) // 平台文件实现
+		setProcGroup(cmd)
 		if err = cmd.Start(); err != nil {
+			_ = input.Close()
 			_ = pythonLog.Close()
-			continue // 端口竞争等,换端口重试
+			continue
 		}
-		stop := sync.OnceFunc(func() {
-			killProcGroup(cmd)
+		exited := make(chan struct{})
+		go func() {
 			_ = cmd.Wait()
 			_ = pythonLog.Close()
+			close(exited)
+		}()
+		stop := sync.OnceFunc(func() {
+			_ = input.Close()
+			timer := time.NewTimer(6 * time.Second)
+			defer timer.Stop()
+			select {
+			case <-exited:
+			case <-timer.C:
+				killProcGroup(cmd)
+				<-exited
+			}
 		})
 		baseURL = fmt.Sprintf("http://127.0.0.1:%d", port)
-		if err = waitHealthy(ctx, baseURL, 30*time.Second); err == nil {
-			configuration.Configuration.PythonEngine.BaseURL = baseURL
+		if err = waitForProcessHealth(ctx, baseURL, 20*time.Second, exited); err == nil {
 			engineendpoint.Set(baseURL)
-			return baseURL, stop, nil
+			return baseURL, sync.OnceFunc(func() {
+				stop()
+				engineendpoint.Set("")
+			}), nil
 		}
 		stop()
 	}

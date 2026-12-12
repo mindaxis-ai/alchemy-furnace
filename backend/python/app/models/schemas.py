@@ -188,6 +188,7 @@ class ChatCompletionRequest(BaseModel):
     temperature: float = Field(default=0.7, ge=0.0, le=2.0, description="温度参数")
     max_tokens: int = Field(default=4096, ge=1, le=8192, description="最大token数")
     stream: bool = Field(default=False, description="是否流式返回")
+    connection_test: bool = False
 
 
 class ChatCompletionResponse(BaseModel):

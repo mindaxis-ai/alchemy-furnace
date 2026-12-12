@@ -32,12 +32,18 @@ func (wailsWindowRuntime) Hide(ctx context.Context)       { wailsruntime.WindowH
 func (wailsWindowRuntime) Show(ctx context.Context)       { wailsruntime.WindowShow(ctx) }
 func (wailsWindowRuntime) Unminimise(ctx context.Context) { wailsruntime.WindowUnminimise(ctx) }
 func (wailsWindowRuntime) Quit(ctx context.Context)       { wailsruntime.Quit(ctx) }
+
 func (wailsWindowRuntime) About(ctx context.Context) {
-	_, _ = wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
-		Type:    wailsruntime.InfoDialog,
-		Title:   "关于炼丹炉",
-		Message: "Alchemy Furnace",
-	})
+	// The embedded splash page has a different origin from the desktop UI.
+	wailsruntime.WindowExecJS(ctx, `(() => {
+		if (location.protocol !== 'http:' || location.hostname !== '127.0.0.1') return;
+		const target = new URL('/settings?tab=about', location.origin);
+		const current = new URLSearchParams(location.search);
+		for (const key of ['token', 'platform']) {
+			if (current.has(key)) target.searchParams.set(key, current.get(key));
+		}
+		if (location.href !== target.href) location.assign(target.href);
+	})()`)
 }
 
 // desktopLifecycle 关闭/恢复/退出状态机
@@ -138,7 +144,7 @@ func (l *desktopLifecycle) ShowMainWindow() {
 	l.window.Show(ctx)
 }
 
-// ShowAbout 打开"关于炼丹炉"信息对话框
+// ShowAbout 恢复主窗口并打开「设置 → 关于」。
 func (l *desktopLifecycle) ShowAbout() {
 	l.mu.RLock()
 	ctx := l.ctx
@@ -146,6 +152,8 @@ func (l *desktopLifecycle) ShowAbout() {
 	if ctx == nil {
 		return
 	}
+	l.window.Unminimise(ctx)
+	l.window.Show(ctx)
 	l.window.About(ctx)
 }
 

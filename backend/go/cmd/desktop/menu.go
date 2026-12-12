@@ -1,6 +1,6 @@
 // menu.go — L4 macOS 原生菜单栏
 // 不用 menu.AppMenu(): 它会自动生成 Quit/⌘Q 第二退出入口, 与"应用内只有托盘退出"冲突
-// 自定义子菜单: 关于炼丹炉(信息对话框) + 隐藏炼丹炉 ⌘H
+// 自定义子菜单: 关于炼丹炉(打开设置页) + 隐藏炼丹炉 ⌘H
 // EditMenu: Undo/Redo/Cut/Copy/Paste/SelectAll (⌘Z/⇧⌘Z/⌘X/⌘C/⌘V/⌘A,让 webview 输入框自带快捷键)
 // 快捷键(⌘,/⌘N)由前端 desktop-guards.tsx 监听,菜单里不重复(避免两套入口分歧)
 package desktop

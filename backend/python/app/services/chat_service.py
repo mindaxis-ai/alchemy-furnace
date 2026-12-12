@@ -281,6 +281,8 @@ class ChatService:
         max_tokens: int = 4096,
         api_key: Optional[str] = None,
         base_url: Optional[str] = None,
+        *,
+        connection_test: bool = False,
     ) -> Dict[str, Any]:
         """异步非流式对话，供 FastAPI 路由使用，避免同步 SDK 阻塞事件循环。"""
         model = model or settings.default_model
@@ -297,9 +299,18 @@ class ChatService:
             chat_messages = self._normalize_messages(messages)
             kwargs = _chat_create_kwargs(model, chat_messages, temperature, max_tokens, base_url=eff_url)
             response = await client.chat.completions.create(**kwargs)
-            if not response.choices or not response.choices[0].message.content:
+            if not response.choices:
                 raise RuntimeError("模型未返回有效回答 (EMPTY_RESPONSE)")
-            content = response.choices[0].message.content
+            choice = response.choices[0]
+            content = choice.message.content or ""
+            if not content:
+                # 推理已开始，只是探测预算耗尽，足以验证模型可调用。
+                if not (
+                    connection_test
+                    and choice.finish_reason == "length"
+                    and getattr(choice.message, "reasoning_content", None)
+                ):
+                    raise RuntimeError("模型未返回有效回答 (EMPTY_RESPONSE)")
             usage = response.usage
             return {
                 "content": content,

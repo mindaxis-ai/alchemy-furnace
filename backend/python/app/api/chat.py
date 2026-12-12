@@ -58,6 +58,7 @@ async def chat_completion(request: ChatCompletionRequest) -> BaseResponse:
                 max_tokens=request.max_tokens,
                 api_key=request.api_key,
                 base_url=request.base_url,
+                connection_test=request.connection_test,
             )
 
         return BaseResponse(
