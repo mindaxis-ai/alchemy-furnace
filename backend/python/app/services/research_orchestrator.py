@@ -1,12 +1,9 @@
-"""能力型组合编排：国内优先、国际限时、按提供者熔断。
+"""Wikipedia 优先，按资料可用性回退百度百科和其他公开搜索。
 
-编排语义（只按 locale 与"返回协议"决策，不做 IP/地理/语言归类）：
-- zh locale：国内 lane（百度百科 → 千帆）先行；国内证据未达 standard 时，
-  再跑国际 lane（Wikipedia → DuckDuckGo），国际整体 deadline 到点不再发起新请求。
-- 非 zh：国际 lane 先行；subject 含中文字符时补一次百度百科。
-- 每个 provider 独立熔断（默认 10 分钟，FakeClock 可注入便于测试）。
-- 证据分级：standard = 字符≥4000 且文档≥2 且域名≥2；limited = 字符≥1500 且文档≥1。
-- 只读一份报告；canonical URL 去重（上限 10 条）。
+- 连接故障冷却 15 秒，封禁和限流默认冷却 10 分钟。
+- 国际来源共用时间预算，到点不再启动下一来源。
+- standard 需要至少 4000 字、两篇文档及两个域名。limited 需要至少 1500 字及一篇文档。
+- 以 canonical URL 去重，最多保留 10 篇文档。
 """
 from __future__ import annotations
 
@@ -24,6 +21,7 @@ from app.services.research_provider import (
 
 DEFAULT_GLOBAL_BUDGET_SECONDS = 6
 DEFAULT_CIRCUIT_BREAKER_SECONDS = 600
+TRANSIENT_COOLDOWN_SECONDS = 15
 MAX_DOCUMENTS = 10
 WARNING_GLOBAL_UNREACHABLE = "国际资料源当前不可达，草稿仅基于国内公开资料"
 
@@ -55,25 +53,26 @@ class _RealClock:
 
 
 class _CircuitBreaker:
-    """Provider-scoped breaker: one unreachable attempt opens it for N seconds."""
+    """Pause a source after a connection failure or an explicit access block."""
 
-    def __init__(self, clock, open_seconds: float = DEFAULT_CIRCUIT_BREAKER_SECONDS):
+    def __init__(self, clock, open_seconds: float):
         self.clock = clock
         self.open_seconds = open_seconds
-        self._opened_at: dict[str, float] = {}
+        self._retry_at: dict[str, float] = {}
 
-    def open(self, provider_id: str) -> None:
-        self._opened_at[provider_id] = self.clock.now()
+    def open(self, provider_id: str, *, blocked: bool) -> None:
+        cooldown = self.open_seconds if blocked else min(
+            TRANSIENT_COOLDOWN_SECONDS, self.open_seconds
+        )
+        deadline = self.clock.now() + cooldown
+        self._retry_at[provider_id] = max(deadline, self._retry_at.get(provider_id, deadline))
 
     def is_open(self, provider_id: str) -> bool:
-        opened_at = self._opened_at.get(provider_id)
-        if opened_at is None:
-            return False
-        return self.clock.now() - opened_at < self.open_seconds
+        return self.clock.now() < self._retry_at.get(provider_id, float("-inf"))
 
 
 class ResearchOrchestrator(ResearchProvider):
-    """国内优先、国际限时、按提供者熔断的组合研究器。"""
+    """按可用证据顺序查询资料源，并分别冷却不可达来源。"""
 
     provider_id = "orchestrator"
 
@@ -84,7 +83,10 @@ class ResearchOrchestrator(ResearchProvider):
         clock=None,
         global_budget_seconds: float = DEFAULT_GLOBAL_BUDGET_SECONDS,
         circuit_breaker_seconds: float = DEFAULT_CIRCUIT_BREAKER_SECONDS,
+        *,
+        primary: ResearchProvider | None = None,
     ) -> None:
+        self.primary = primary
         self.domestic = list(domestic)
         self.global_providers = list(global_providers)
         self.clock = clock or _RealClock()
@@ -126,8 +128,9 @@ class ResearchOrchestrator(ResearchProvider):
         locale: str = "zh-CN",
         credentials=None,
     ) -> ResearchReport:
-        self.last_report = self._collect_report(subject, brief, locale, credentials)
-        return self.last_report
+        report = self._collect_report(subject, brief, locale, credentials)
+        self.last_report = report
+        return report
 
     def _collect_report(
         self,
@@ -138,34 +141,37 @@ class ResearchOrchestrator(ResearchProvider):
     ) -> ResearchReport:
         attempts: list[ResearchAttempt] = []
         documents: list[ResearchDocument] = []
-        needs_image = "头像" in brief or "avatar" in brief.lower()
-        if locale.startswith("zh"):
-            domestic_attempts = self._run_lane(
-                self.domestic, subject, brief, locale, credentials, attempts, documents
+        global_attempts: list[ResearchAttempt] = []
+        budget_seconds = self.global_budget_seconds
+        if self.primary is not None:
+            started = self.clock.now()
+            global_attempts.extend(
+                self._run_provider(self.primary, subject, brief, locale, credentials, attempts, documents)
             )
+            budget_seconds -= self.clock.now() - started
+            needs_image = "头像" in brief or "avatar" in brief.lower()
             if (
-                classify_evidence(documents) is EvidenceLevel.STANDARD
+                classify_evidence(documents) is not EvidenceLevel.INSUFFICIENT
                 and (not needs_image or any(doc.image_url for doc in documents))
             ):
-                return self._finish(documents, attempts, [], domestic_attempts)
-            global_attempts = self._run_global_budgeted(
-                subject, brief, locale, credentials, attempts, documents
-            )
-            return self._finish(documents, attempts, global_attempts, domestic_attempts)
+                return self._finish(documents, attempts, global_attempts, [])
 
-        global_attempts = self._run_global_budgeted(
-            subject, brief, locale, credentials, attempts, documents
+        domestic = self.domestic
+        if not locale.startswith("zh"):
+            domestic = [
+                provider for provider in self.domestic
+                if provider.provider_id == "baidu_baike"
+                and (self.primary is not None or _contains_cjk(subject))
+            ]
+        domestic_attempts = self._run_lane(
+            domestic, subject, brief, locale, credentials, attempts, documents
         )
-        domestic_attempts: list[ResearchAttempt] = []
-        if _contains_cjk(subject):
-            baike = next(
-                (p for p in self.domestic if getattr(p, "provider_id", "") == "baidu_baike"),
-                None,
-            )
-            if baike is not None:
-                domestic_attempts = self._run_provider(
-                    baike, subject, brief, locale, credentials, attempts, documents
+        if classify_evidence(documents) is EvidenceLevel.INSUFFICIENT:
+            global_attempts.extend(
+                self._run_global_budgeted(
+                    subject, brief, locale, credentials, attempts, documents, budget_seconds
                 )
+            )
         return self._finish(documents, attempts, global_attempts, domestic_attempts)
 
     def _finish(
@@ -208,7 +214,7 @@ class ResearchOrchestrator(ResearchProvider):
             added.extend(
                 self._run_provider(provider, subject, brief, locale, credentials, attempts, documents)
             )
-            if classify_evidence(documents) is EvidenceLevel.STANDARD:
+            if classify_evidence(documents) is not EvidenceLevel.INSUFFICIENT:
                 break
         return added
 
@@ -220,25 +226,17 @@ class ResearchOrchestrator(ResearchProvider):
         credentials,
         attempts: list[ResearchAttempt],
         documents: list[ResearchDocument],
+        budget_seconds: float,
     ) -> list[ResearchAttempt]:
         added: list[ResearchAttempt] = []
-        deadline = self.clock.now() + self.global_budget_seconds
-        # 进入全球 lane 前是否已有可用证据：
-        # - 已有（如百度 limited）：允许继续追 standard；
-        # - 没有：第一个 provider 达到 limited 即可停止，不再无条件访问 DDG。
-        started_with_evidence = (
-            classify_evidence(documents) is not EvidenceLevel.INSUFFICIENT
-        )
+        deadline = self.clock.now() + budget_seconds
         for provider in self.global_providers:
             if self.clock.now() >= deadline:
                 break
             added.extend(
                 self._run_provider(provider, subject, brief, locale, credentials, attempts, documents)
             )
-            level = classify_evidence(documents)
-            if level is EvidenceLevel.STANDARD:
-                break
-            if not started_with_evidence and level is EvidenceLevel.LIMITED:
+            if classify_evidence(documents) is not EvidenceLevel.INSUFFICIENT:
                 break
         return added
 
@@ -267,7 +265,10 @@ class ResearchOrchestrator(ResearchProvider):
             ]
             attempts.extend(added)
         if any(a.status in UNREACHABLE_STATUSES for a in added):
-            self.breaker.open(provider.provider_id)
+            self.breaker.open(
+                provider.provider_id,
+                blocked=any(a.status == "blocked" or a.reason == "http_429" for a in added),
+            )
         return added
 
     @staticmethod

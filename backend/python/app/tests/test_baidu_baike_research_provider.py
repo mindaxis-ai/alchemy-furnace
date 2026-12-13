@@ -91,3 +91,9 @@ def test_disambiguation_rejects_non_positive_or_foreign_lemma_ids():
         '{"lemmaId":-5,"rank":1},{"lemmaId":0,"rank":2}]}}</script>'
     )
     assert _disambiguation_target(non_positive, "保罗·格雷厄姆") is None
+
+
+def test_baike_missing_page_does_not_block_other_subjects(fake_fetcher):
+    fake_fetcher.add_result(status="failed", reason="http_404")
+    report = BaiduBaikeResearchProvider(fetcher=fake_fetcher).collect("不存在的条目", "目标")
+    assert report.attempts[0].status == "empty"

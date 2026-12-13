@@ -35,8 +35,8 @@ bash scripts/verify-release-assets.sh <下载目录> <版本号不带v>
 | D05 | 语言、炉火与个人资料 | 切换中英、改变炉火效果、修改名字及头像，重开后设置保留。非法头像被拒 | 桌面设置实测，前端语言、炉火、资料与头像测试 |
 | M01 | 供应商、模型管理和连接 | 新建 DeepSeek，Base URL 为 `https://api.deepseek.com/v1`，模型名为 `deepseek-flash`。测试连接成功。错误凭证显示失败。停用模型或供应商后从选择列表消失 | 桌面真实调用，Go `credential`，Python `test_request_credentials.py` |
 | P01 | 丹方、批次、库存与详情 | 建「短答丹」，写入“先给结论”。炼两枚、编辑丹方再炼一枚，旧丹仍关联旧版本。弃置库存减少，丹方保留 | 桌面进行操作，Go `pill_service`、`pill_inventory_service`，前端丹方与金丹页测试 |
-| P02 | 女娲蒸馏与技能导出 | 输入三段简短答复，生成候选丹方。取消时库存不变。保存后可查看草稿内容；导出 `SKILL.md` 并定位到磁盘 | 桌面实测，Go `distillation_service`、导出 handler，前端女娲和导出对话框测试 |
-| P03 | 金丹融合 | 选两枚不同风格的丹和已启用模型试融合，预览不扣料；确认后原材料各扣一次并新增一枚。重复确认不会二次扣料 | 桌面实测，Go `fusion_service`、`pill_inventory_service`，前端 `fusion-page.test.tsx` |
+| P02 | 女娲蒸馏与技能导出 | 输入三段简短答复，生成候选丹方。网络填充用「太上老君」验证可检索时能预览草稿。模拟 Wikipedia 断开，百度百科可用时应回退并生成草稿。恢复网络后，短暂冷却后重试可再次使用 Wikipedia。取消时库存不变。保存后可查看草稿内容；导出 `SKILL.md` 并定位到磁盘 | 桌面实测，Go `distillation_service`、导出 handler，前端女娲和导出对话框测试 |
+| P03 | 金丹融合 | 反复移入、移出融合炉，检查炉窗无白闪，且火光和烟雾照常起落。选两枚不同风格的丹和已启用模型试融合，预览不扣料；确认后原材料各扣一次并新增一枚。重复确认不会二次扣料 | 桌面实测，Go `fusion_service`、`pill_inventory_service`，前端 `fusion-page.test.tsx` |
 | A01 | 道人招募、编辑和状态 | 创建「守拙」并选启用模型，修改性格、头像，沉睡后阻止新会话，激活恢复。无启用模型时表单不可提交 | 桌面实测，Go `agent_service`，前端道人列表和详情测试 |
 | A02 | 服丹、效果配置与追溯 | 给守拙服「短答丹」，调整两枚效果顺序与权重。库存、效果来源和历史版本同步，移除后下轮生效 | 桌面实测，Go `pill_inventory_service`，前端道人详情和服丹测试 |
 | A03 | Skill 导入和使用 | 导入仅含 `SKILL.md` 的示例「问候」，启用后发送 `/skill 问候`，当前请求加载技能。无效或未启用技能有提示 | Go `agentskill`、技能 handler，桌面触发实测 |

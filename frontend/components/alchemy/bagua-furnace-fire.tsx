@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef } from 'react'
 import {
   DEFAULT_EFFECT_ID,
   EFFECTS,
@@ -64,7 +64,7 @@ export { advanceIgnition, smoothstep }
 export function BaguaFurnaceFire({
   windows,
   intensity,
-  budget,
+  budget: { particles, glow },
   pixelRatio,
   paused,
   effectId,
@@ -79,12 +79,15 @@ export function BaguaFurnaceFire({
 
   // 当前 effect：硬编码默认 plume，dev 改 EFFECT_ID 验证调度器
   const effect = EFFECTS[effectId ?? DEFAULT_EFFECT_ID]
+  // Hover updates the ignition target without clearing the canvas backing store.
+  const getAnimationState = useEffectEvent(() => ({ intensity, paused }))
 
   useEffect(() => {
     const canvas = canvasRef.current
     const wrap = wrapRef.current
     if (!canvas || !wrap) return
 
+    const budget = { particles, glow }
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
@@ -95,8 +98,10 @@ export function BaguaFurnaceFire({
       const w = Math.max(1, wrap.clientWidth)
       const h = Math.max(1, wrap.clientHeight)
       sizeRef.current = { w, h }
-      canvas.width = Math.floor(w * pixelRatio)
-      canvas.height = Math.floor(h * pixelRatio)
+      const width = Math.floor(w * pixelRatio)
+      const height = Math.floor(h * pixelRatio)
+      if (canvas.width !== width) canvas.width = width
+      if (canvas.height !== height) canvas.height = height
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
     }
 
@@ -209,6 +214,7 @@ export function BaguaFurnaceFire({
     }
 
     const loop = (ts: number) => {
+      const { intensity, paused } = getAnimationState()
       if (paused) {
         rafRef.current = requestAnimationFrame(loop)
         return
@@ -288,7 +294,7 @@ export function BaguaFurnaceFire({
       cancelAnimationFrame(rafRef.current)
       ro.disconnect()
     }
-  }, [windows, intensity, budget, pixelRatio, paused, effect])
+  }, [windows, particles, glow, pixelRatio, effect])
 
   return (
     <div ref={wrapRef} className="pointer-events-none absolute inset-0">

@@ -22,16 +22,15 @@ from app.services.wikipedia_research_provider import WikipediaResearchProvider
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/distillation", tags=["女娲蒸馏"])
 
-# 国内优先、国际限时(6s 预算)的组合器;各提供者无注入 client 时按请求创建
-# 短生命周期 httpx.Client context manager,模块级不持有连接。
+# Wikipedia 优先，先回退百度百科，再补充其他搜索源。国际来源共用 6 秒预算。
 distillation_service = NuwaDistillationService(
     ResearchOrchestrator(
+        primary=WikipediaResearchProvider(timeout=4),
         domestic=[
             BaiduBaikeResearchProvider(fetcher=WebDocumentFetcher(timeout=3)),
             QianfanWebSearchProvider(),
         ],
         global_providers=[
-            WikipediaResearchProvider(timeout=4),
             DuckDuckGoResearchProvider(fetcher=WebDocumentFetcher(timeout=4)),
         ],
         global_budget_seconds=6,

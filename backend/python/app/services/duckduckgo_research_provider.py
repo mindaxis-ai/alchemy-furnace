@@ -205,6 +205,9 @@ class DuckDuckGoResearchProvider(ResearchProvider):
             except ResearchError as exc:
                 attempts.append(exc.attempts[0] if exc.attempts else self._blocked_attempt(exc.code))
                 break
+            except httpx.HTTPError:
+                attempts.append(ResearchAttempt(self.provider_id, "unavailable", 0, 0, "http_error"))
+                break
             attempts.append(attempt)
             for item in found:
                 if not any(candidate.url == item.url for _, candidate in picked):
