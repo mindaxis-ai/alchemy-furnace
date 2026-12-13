@@ -293,7 +293,7 @@ class NuwaDistillationService:
             result_status,
             round(research_seconds * 1000),
             f"{round(model_seconds * 1000)}" if model_seconds is not None else "-",
-            [f"{a.provider}:{a.status}" for a in attempts],
+            [f"{a.provider}:{a.status}:{a.reason}" if a.reason else f"{a.provider}:{a.status}" for a in attempts],
             sum(a.discovered for a in attempts),
             document_count,
             evidence_value or "-",

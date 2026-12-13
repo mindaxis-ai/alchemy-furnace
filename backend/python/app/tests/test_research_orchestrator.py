@@ -110,16 +110,12 @@ def fixed_provider(two_domains=False, total_characters=2000):
     )
 
 
-class CountingTimeoutProvider(StubProvider):
-    def __init__(self, name):
-        super().__init__(name, status="unavailable", reason="connect_timeout")
-
-
 def test_zh_request_returns_limited_baike_evidence_when_global_lane_is_blocked():
     clock = FakeClock()
     report = ResearchOrchestrator(
         domestic=[fixed_baike(length=2200)],
-        global_providers=[timeout_provider("wikipedia"), blocked_provider("duckduckgo")],
+        primary=timeout_provider("wikipedia"),
+        global_providers=[blocked_provider("duckduckgo")],
         clock=clock,
         global_budget_seconds=6,
     ).collect("人物", "目标描述", "zh-CN")
@@ -136,7 +132,7 @@ def test_standard_domestic_evidence_skips_global_lane():
     assert report.evidence_level == EvidenceLevel.STANDARD
 
 
-def test_avatar_request_continues_to_wikipedia_when_domestic_evidence_has_no_image():
+def test_avatar_request_keeps_wikipedia_image_with_domestic_evidence():
     wikipedia = StubProvider(
         "wikipedia",
         documents=[ResearchDocument(
@@ -145,18 +141,21 @@ def test_avatar_request_continues_to_wikipedia_when_domestic_evidence_has_no_ima
         )],
     )
     report = ResearchOrchestrator(
+        primary=wikipedia,
         domestic=[fixed_provider(two_domains=True, total_characters=5000)],
-        global_providers=[wikipedia],
+        global_providers=[],
     ).collect("人物", "提炼基础性格并查找头像", "zh-CN")
 
     assert wikipedia.calls == 1
     assert any(doc.image_url for doc in report.documents)
 
 
-def test_unavailable_global_provider_is_circuit_broken_for_ten_minutes():
-    provider = CountingTimeoutProvider("wikipedia")
-    orchestrator = ResearchOrchestrator(domestic=[], global_providers=[provider], clock=FakeClock())
+def test_blocked_global_provider_is_circuit_broken_for_ten_minutes():
+    provider = blocked_provider("wikipedia")
+    clock = FakeClock()
+    orchestrator = ResearchOrchestrator(domestic=[], global_providers=[provider], clock=clock)
     orchestrator.collect_report_without_raising("A", "brief", "zh-CN")
+    clock.advance(20)
     orchestrator.collect_report_without_raising("B", "brief", "zh-CN")
     assert provider.calls == 1
     assert orchestrator.last_report.attempts[-1].status == "circuit_open"
@@ -186,14 +185,55 @@ def test_global_lane_accepts_wikipedia_limited_without_calling_ddg():
     assert report.evidence_level == EvidenceLevel.LIMITED
 
 
-def test_global_lane_with_baike_limited_pursues_standard_via_wikipedia():
+def test_wikipedia_with_enough_evidence_skips_baike():
     wikipedia = StubProvider(
         "wikipedia",
         documents=[_document(0, "wikipedia.org", 2200)],
     )
+    baike = fixed_baike()
     report = ResearchOrchestrator(
-        domestic=[fixed_baike(length=2200)],
-        global_providers=[wikipedia],
+        primary=wikipedia,
+        domestic=[baike],
+        global_providers=[],
     ).collect("人物", "目标描述", "zh-CN")
 
-    assert report.evidence_level == EvidenceLevel.STANDARD
+    assert report.evidence_level is EvidenceLevel.LIMITED
+    assert wikipedia.calls == 1
+    assert baike.calls == 0
+
+
+@pytest.mark.parametrize("locale", ["zh-CN", "en"])
+def test_wikipedia_timeout_falls_back_to_baike_before_other_search(locale):
+    report = ResearchOrchestrator(
+        primary=timeout_provider("wikipedia"),
+        domestic=[fixed_baike()],
+        global_providers=[FailIfCalled()],
+    ).collect("Ada Lovelace", "目标描述", locale)
+
+    assert report.evidence_level is EvidenceLevel.LIMITED
+    assert [attempt.provider for attempt in report.attempts] == ["wikipedia", "baidu_baike"]
+
+
+def test_rate_limit_retains_long_cooldown():
+    provider = StubProvider("qianfan_web_search", status="unavailable", reason="http_429")
+    clock = FakeClock()
+    orchestrator = ResearchOrchestrator(domestic=[provider], global_providers=[], clock=clock)
+    orchestrator.collect_report_without_raising("A", "brief", "zh-CN")
+    clock.advance(20)
+    orchestrator.collect_report_without_raising("B", "brief", "zh-CN")
+    assert provider.calls == 1
+
+
+def test_timed_out_provider_recovers_after_short_cooldown():
+    clock = FakeClock()
+    provider = timeout_provider("wikipedia")
+    orchestrator = ResearchOrchestrator(domestic=[], global_providers=[provider], clock=clock)
+
+    orchestrator.collect_report_without_raising("A", "brief", "en")
+    clock.advance(20)
+    provider.status = "ok"
+    provider.documents = [_document(0, "wikipedia.org", 2200)]
+
+    report = orchestrator.collect("B", "brief", "en")
+    assert provider.calls == 2
+    assert report.evidence_level is EvidenceLevel.LIMITED

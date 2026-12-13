@@ -85,12 +85,12 @@ def fake_openai_valid_json():
 def build_service(monkeypatch, baike_fetcher, wiki_http, ddg_http, openai):
     """与 api/distillation.py 相同的默认组合器装配，仅替换 HTTP/模型。"""
     orchestrator = ResearchOrchestrator(
+        primary=WikipediaResearchProvider(client=wiki_http),
         domestic=[
             BaiduBaikeResearchProvider(fetcher=baike_fetcher),
             QianfanWebSearchProvider(),
         ],
         global_providers=[
-            WikipediaResearchProvider(client=wiki_http),
             DuckDuckGoResearchProvider(
                 discovery=DuckDuckGoDiscovery(client=ddg_http),
                 fetcher=FakeFetcher(),
@@ -103,7 +103,7 @@ def build_service(monkeypatch, baike_fetcher, wiki_http, ddg_http, openai):
 
 
 def test_zh_pipeline_distills_from_baike_when_global_sources_are_unreachable(monkeypatch):
-    """国际超时 + challenge 时，百度百科基线仍产出 limited 草稿并带警告，不误报资料不足。"""
+    """Wikipedia 超时时，百度百科基线仍产出 limited 草稿并带警告，不误报资料不足。"""
     baike_fetcher = baike_fetcher_with_excerpt("保罗·格雷厄姆", "公开资料 " * 500)
     wiki_http = timeout_http()
     ddg_http = ddg_challenge_http()
@@ -121,9 +121,11 @@ def test_en_pipeline_raises_provider_unavailable_not_insufficient(monkeypatch):
     """非 zh 且国际全不可达时，技术失败必须抛 research_provider_unavailable 而不是资料不足。"""
     wiki_http = timeout_http()
     ddg_http = ddg_challenge_http()
+    baike_fetcher = FakeFetcher()
+    baike_fetcher.add_result(status="failed", reason="http_error")
     service = build_service(
         monkeypatch,
-        baike_fetcher_with_excerpt("Ada Lovelace", "公开资料 " * 500),
+        baike_fetcher,
         wiki_http,
         ddg_http,
         fake_openai_valid_json(),
@@ -146,7 +148,6 @@ def test_en_pipeline_raises_provider_unavailable_not_insufficient(monkeypatch):
 def _live_orchestrator(with_global: bool) -> ResearchOrchestrator:
     global_providers = (
         [
-            WikipediaResearchProvider(timeout=4),
             DuckDuckGoResearchProvider(fetcher=WebDocumentFetcher(timeout=4)),
         ]
         if with_global
@@ -158,6 +159,7 @@ def _live_orchestrator(with_global: bool) -> ResearchOrchestrator:
             QianfanWebSearchProvider(),
         ],
         global_providers=global_providers,
+        primary=WikipediaResearchProvider(timeout=4) if with_global else None,
         global_budget_seconds=6,
         circuit_breaker_seconds=600,
     )

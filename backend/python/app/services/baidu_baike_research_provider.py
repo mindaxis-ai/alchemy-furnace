@@ -3,7 +3,7 @@
 国际资料不可达时仍需给出有依据的草稿：直接请求 ``baike.baidu.com/item/{subject}``
 （URL 编码），只有返回的最终 URL 仍属于 baike.baidu.com、正文达到
 ``MIN_CHARACTERS`` 且摘录中出现主题词时才接受为有效文档；其余情况一律判为
-"empty"（内容不合格），请求失败判为 "blocked"（该源当前不可达，触发熔断）。
+"empty"（内容不合格），连接失败和访问限制分别触发短、长冷却。
 
 安全验证(challenge)页按 HTTP 200 返回但内容为反爬验证页，特征词命中即判为
 "blocked"（提供者被拦截，可熔断），绝不能当作"资料不足"或证据。
@@ -117,9 +117,16 @@ class BaiduBaikeResearchProvider(ResearchProvider):
             if target is not None:
                 result = self.fetcher.fetch(target)
         if result.status != "ok":
+            reason = result.reason
+            if "百度安全验证" in result.raw_html or reason in {"captcha", "http_403", "http_429"}:
+                status = "blocked"
+            elif reason in {"http_404", "http_410", "text_too_short", "unsupported_content_type"}:
+                status = "empty"
+            else:
+                status = "unavailable"
             return ResearchReport(
                 [],
-                [ResearchAttempt(self.provider_id, "blocked", 0, 0, result.reason)],
+                [ResearchAttempt(self.provider_id, status, 0, 0, reason)],
                 EvidenceLevel.INSUFFICIENT,
             )
         excerpt = result.excerpt or ""
