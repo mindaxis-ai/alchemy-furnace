@@ -43,9 +43,15 @@ func (ElixirPill) TableName() string {
 
 // ---------- 道人（AI Agent） ----------
 
+type ArchiveSetting struct {
+	ID       uint `gorm:"primaryKey"`
+	Endpoint string
+}
+
 // DaoAgent 道人模型，对应 dao_agents 表
 // 道人是 AI 对话代理，拥有基础性格，可服用多个金丹获得语言模式/人格特质
 type DaoAgent struct {
+	ArchiveBinding *agentmcp.ArchiveBinding `json:"-" gorm:"type:text;serializer:json"`
 	Base
 	DaoAgentID          string              `json:"-" gorm:"uniqueIndex;type:text;comment:业务主键(uuid.UUID.String())"`
 	Name                string              `json:"name" gorm:"size:100;not null;comment:道人名称"`
@@ -220,6 +226,7 @@ func (ChatMessage) TableName() string {
 // Go 侧以 (run UUID, reply ID) 对最终回复消息做幂等落库，重试投递不产生重复行
 type ChatRun struct {
 	Base
+	ResumeScope   string  `json:"-" gorm:"size:64"`
 	ChatRunID     string  `json:"-" gorm:"uniqueIndex;type:text;comment:业务主键(uuid.UUID.String())"`
 	SessionID     string  `json:"session_id" gorm:"type:text;not null;index;comment:所属会话UUID文本"`
 	UserMessageID *string `json:"user_message_id" gorm:"type:text;index;comment:触发本轮的用户消息UUID文本(NULL=尚未落库)"`

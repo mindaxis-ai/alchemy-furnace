@@ -218,7 +218,7 @@ func (cls *Chat) scheduledProposal(c *gin.Context) {
 		scheduleError(c, 404, "Task conversation is unavailable")
 		return
 	}
-	proposal, err := cls.chat.ProposeMCP(c.Request.Context(), sessionID, run.Content)
+	proposal, err := cls.chat.ProposeMCP(c.Request.Context(), sessionID, run.Content, false)
 	if err != nil {
 		scheduleError(c, 400, "Could not prepare an authorized MCP tool proposal")
 		return

@@ -230,6 +230,9 @@ class ConversationState(TypedDict):
     # 节点间中间产物：已筛选记忆、编译好的 prompt 消息、重试计数、待校验回复，
     # 以及 validate_reply 的重试裁决（条件边的唯一依据，避免节点/路由谓词漂移）。
     # 全部保持普通 dict/list/bool 形态——可 JSON 序列化进检查点、永不携带凭据。
+    partial_draft: NotRequired[str]
+    generation_interruptions: NotRequired[int]
+    inline_humanizer: NotRequired[bool]
     selected_memories: NotRequired[list[dict]]
     prompt_messages: NotRequired[list[dict]]
     validation_retries: NotRequired[int]

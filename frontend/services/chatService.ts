@@ -6,7 +6,7 @@
  * - 每次发送消息发起一次 fetch POST，以 ReadableStream 消费 text/event-stream
  * - 事件：chunk（内容片段）/ done（完成，已入库）/ error（可读中文描述）
  * - 停止生成：AbortController.abort() 中断连接，无 stopped 确认事件，
- *   服务端将已生成内容（非空时）保存为 assistant 消息
+ *   服务端保留可续跑的内部草稿，只有终稿写入聊天记录
  * - 心跳为 SSE 注释行（: ping），解析器忽略
  * - 请求级生命周期，无长驻连接，无需重连
  */
@@ -47,8 +47,8 @@ export interface MCPProposal {
   arguments_json: string
 }
 
-export function proposeChatMCP(sessionId: string, content: string): Promise<{ proposal: MCPProposal | null }> {
-  return post(`/chat/sessions/${encodeURIComponent(sessionId)}/mcp-proposal`, { content })
+export function proposeChatMCP(sessionId: string, content: string, archive = false): Promise<{ proposal: MCPProposal | null }> {
+  return post(`/chat/sessions/${encodeURIComponent(sessionId)}/mcp-proposal`, archive ? { content, archive } : { content })
 }
 
 export function advanceChatMCPPlan(sessionId: string, content: string, approval: string): Promise<{
@@ -193,7 +193,7 @@ export function stopStream(): void {
 /** 发送一条对话请求并按同一收尾纪律消费 SSE 响应体。
  * streamChatMessage 与 resumeChatRun 共用(公开 SSE 契约一致,仅发起路径不同)。 */
 async function requestEventStream(
-  run: () => Promise<Response>,
+  run: (signal: AbortSignal) => Promise<Response>,
   handlers: StreamHandlers,
 ): Promise<void> {
   stopStream()
@@ -209,7 +209,7 @@ async function requestEventStream(
   }
 
   try {
-    const response = await run()
+    const response = await run(controller.signal)
     if (!response.ok || !response.body) {
       const errorData = await response.json().catch(() => ({}))
       terminate(() => handlers.onError(errorData.message || `请求失败（HTTP ${response.status}）`, { terminal: true, recovery: 'none' }))
@@ -299,7 +299,7 @@ async function requestEventStream(
     terminate(handlers.onInterrupted)
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
-      // 本地停止：服务端已保存部分内容，前端落定"已停止"
+      // 本地停止：服务端异步处理中断，前端落定"已停止"
       terminate(handlers.onStopped)
       return
     }
@@ -321,8 +321,9 @@ export async function streamChatMessage(
   handlers: StreamHandlers,
   options: StreamOptions = {},
 ): Promise<void> {
-  await requestEventStream(() => fetch(buildApiUrl(`/chat/sse/${sessionId}`), {
+  await requestEventStream((signal) => fetch(buildApiUrl(`/chat/sse/${sessionId}`), {
     method: 'POST',
+    signal,
     headers: {
       'Accept': 'text/event-stream',
       'Content-Type': 'application/json',
@@ -342,8 +343,9 @@ export async function streamChatMessage(
  * 以同一事件契约消费 Python Resume 流;不重发用户消息(无请求体)。
  */
 export async function resumeChatRun(runId: string, handlers: StreamHandlers): Promise<void> {
-  await requestEventStream(() => fetch(buildApiUrl(`/chat/runs/${runId}/resume`), {
+  await requestEventStream((signal) => fetch(buildApiUrl(`/chat/runs/${runId}/resume`), {
     method: 'POST',
+    signal,
     headers: {
       'Accept': 'text/event-stream',
       ...authHeaders(),

@@ -14,13 +14,14 @@ func (cls *Chat) ProposeMCP(c *gin.Context) (response.Code, any, error) {
 		return response.InvalidParams, nil, err
 	}
 	var body struct {
+		Archive bool   `json:"archive"`
 		Content string `json:"content"`
 	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 384<<10)
 	if err := request.ShouldBindJSON(c, &body); err != nil {
 		return response.InvalidParams, nil, err
 	}
-	proposal, proposeErr := cls.chat.ProposeMCP(c.Request.Context(), uid, body.Content)
+	proposal, proposeErr := cls.chat.ProposeMCP(c.Request.Context(), uid, body.Content, body.Archive)
 	if proposeErr != nil {
 		return 0, nil, proposeErr
 	}

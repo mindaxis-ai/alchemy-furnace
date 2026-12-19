@@ -333,7 +333,7 @@ async def test_top_graph_reuses_semantic_and_budget_channels_on_resume(
         "allow_follow_up": False,
         "max_speakers": 1,
     }
-    fake_gateway.responses.extend(["短答", "短答"])
+    fake_gateway.responses.append("短答")
     context = RuntimeContext(
         model_gateway=fake_gateway,
         credentials_by_model_ref=single_request.credentials,
@@ -345,7 +345,7 @@ async def test_top_graph_reuses_semantic_and_budget_channels_on_resume(
     assert result["semantic_understanding"] == state["semantic_understanding"]
     assert result["response_budget"] == state["response_budget"]
     assert [call.model_ref.name for call in fake_gateway.calls] == [
-        "deepseek-chat", "deepseek-chat"
+        "deepseek-chat"
     ]
 
 
@@ -353,7 +353,7 @@ async def test_top_graph_reuses_semantic_and_budget_channels_on_resume(
 async def test_top_graph_builds_fallback_channels_without_default_model(
     fake_gateway, single_request
 ):
-    fake_gateway.responses.extend(["短答", "短答"])
+    fake_gateway.responses.append("短答")
     context = RuntimeContext(
         model_gateway=fake_gateway,
         credentials_by_model_ref=single_request.credentials,
@@ -388,7 +388,7 @@ async def test_runtime_preserves_default_model_ref_across_resume(
 
 @pytest.mark.asyncio
 async def test_single_session_routes_daoist_without_plan(runtime, fake_gateway, single_request):
-    fake_gateway.responses.extend(["知行合一，莫问前程。", "知行合一，莫问前程。"])
+    fake_gateway.responses.append("知行合一，莫问前程。")
 
     events = await collect(runtime.start(single_request))
 
@@ -401,7 +401,7 @@ async def test_single_session_routes_daoist_without_plan(runtime, fake_gateway, 
         "run_completed",
     ]
     assert events_of(events, "plan_created") == []
-    assert len(fake_gateway.calls) == 2
+    assert len(fake_gateway.calls) == 1
     assert final_replies(events)[0]["agent_id"] == "dan"
     assert events[-1].name == "run_completed"
 
@@ -511,7 +511,7 @@ async def test_terminal_checkpoint_cleanup_selection(
     runtime, fake_gateway, single_request, interrupted_group_request
 ):
     """终态清理：completed/interrupted 的选择性保留，续跑至完成再清理。"""
-    fake_gateway.responses.extend(["你好呀", "你好呀"])
+    fake_gateway.responses.append("你好呀")
 
     # 1) 一次完整单聊 → completed 为终态，线程清理，检查点不可再读。
     await collect(runtime.start(single_request))
@@ -533,3 +533,133 @@ async def test_terminal_checkpoint_cleanup_selection(
     with pytest.raises(RunNotFoundError):
         async for _e in runtime.resume("run-ghost"):
             pass
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("query,expected", [("你好！", 1), ("详细分析火星探测", 2)])
+async def test_first_reply_calls(runtime, fake_gateway, single_request, query, expected):
+    single_request.user_turn.text = query
+    single_request.default_model_ref = ModelRef(provider_type="deepseek", name="semantic-model")
+    if expected == 2:
+        fake_gateway.responses.append(semantic_json("deep_dive"))
+    fake_gateway.responses.append("收到。")
+    events = await collect(runtime.start(single_request))
+    assert events_of(events, "assistant_delta")[0].payload["text"] == "收到。"
+    assert len(fake_gateway.calls) == expected
+    assert "人物声音" in fake_gateway.calls[-1].messages[0].content
+
+
+@pytest.mark.asyncio
+async def test_first_reply_repair_before_emission(runtime, fake_gateway, single_request):
+    fake_gateway.responses.extend(["【身份与性格】", "改好了。"])
+    events = await collect(runtime.start(single_request))
+    assert [e.payload["text"] for e in events_of(events, "assistant_delta")] == ["改好了。"]
+    assert len(fake_gateway.calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_archive_citation_from_confirmed_steps(runtime, fake_gateway, single_request):
+    evidence = dict(evidence_id="ev_1_0123456789abcdefabcd", title="手册.md", kb_name="资料",
+                    version=2, paragraph=3, line=8, quote="轨道倾角计算")
+    single_request.user_turn.tool_result = json.dumps([
+        {"tool": tool, "output": json.dumps({"status": "ok", "evidence": [evidence]})}
+        for tool in ("archive_search", "archive_read")
+    ])
+    fake_gateway.responses.append("见公式 [A1]。")
+    events = await collect(runtime.start(single_request))
+    text = final_replies(events)[0]["text"]
+    assert text == events_of(events, "assistant_delta")[0].payload["text"]
+    assert all(field in text for field in ("资料", "手册.md", "v2", "第3段", "第8行", evidence["evidence_id"]))
+    assert fake_gateway.calls[-1].messages[-2].content.count("轨道倾角计算") == 1
+
+
+@pytest.mark.asyncio
+async def test_follow_up_keeps_editor(runtime, fake_gateway, single_request):
+    from app.orchestration.contracts import MessageSnapshot
+
+    single_request.history_snapshot = [
+        MessageSnapshot(message_id="old", role="assistant", text="上次回复")
+    ]
+    fake_gateway.responses.extend(["草稿。", "终稿。"])
+    events = await collect(runtime.start(single_request))
+    assert [e.payload["text"] for e in events_of(events, "assistant_delta")] == ["终稿。"]
+    assert len(fake_gateway.calls) == 2
+
+
+def test_empty_archive_and_unrelated_tool():
+    from app.orchestration.archive import archive_context
+
+    result = json.dumps({"status": "empty", "evidence": []})
+    assert archive_context(json.dumps({"tool": "weather", "output": result})) is None
+    archive = archive_context(json.dumps({"tool": "archive_search", "output": result}))
+    assert archive.cite("无匹配。") == "无匹配。"
+    with pytest.raises(ValueError, match="unknown archive"):
+        archive.cite("伪造 [A1]")
+
+
+@pytest.mark.asyncio
+async def test_stop_resume_stream_without_repeating_analysis(runtime, fake_gateway, single_request, monkeypatch):
+    calls = []
+    closed = asyncio.Event()
+    prefix = "先从一个例子开始，"
+    async def stream(self, messages, **kwargs):
+        calls.append(messages)
+        if len(calls) == 1:
+            try:
+                yield AIMessage(content=prefix)
+                runtime.cancel(single_request.run_id)
+                await asyncio.sleep(60)
+            finally:
+                closed.set()
+        else:
+            yield AIMessage(content=prefix + "再说原理。")
+
+    monkeypatch.setattr(FakeChatModel, "astream", stream)
+    single_request.default_model_ref = ModelRef(provider_type="deepseek", name="semantic-model")
+    fake_gateway.responses.append(semantic_json())
+    first = await asyncio.wait_for(collect(runtime.start(single_request)), 3)
+    assert first[-1].name == "run_interrupted" and closed.is_set()
+    assert not events_of(first, "assistant_delta")
+    saved = await runtime.checkpoint_state(single_request.run_id)
+    assert saved["partial_draft"] == prefix and SECRET not in json.dumps(saved)
+    resumed = await collect(runtime.resume(single_request.run_id))
+    assert calls[1][-2].content == prefix
+    assert len(fake_gateway.calls) == 1
+    assert [r["text"] for r in final_replies(resumed)] == [prefix + "再说原理。"]
+    assert await runtime.checkpoint_state(single_request.run_id) is None
+
+
+@pytest.mark.asyncio
+async def test_editor_stop_reuses_completed_draft(runtime, fake_gateway, single_request, monkeypatch):
+    from app.orchestration.contracts import MessageSnapshot
+    single_request.history_snapshot = [MessageSnapshot(message_id="old", role="user", text="你好")]
+    calls = []
+    async def invoke(self, messages, **kwargs):
+        calls.append(messages)
+        if len(calls) == 2:
+            runtime.cancel(single_request.run_id)
+            await asyncio.sleep(60)
+        return AIMessage(content="人物草稿" if len(calls) == 1 else "最终回复")
+    monkeypatch.setattr(FakeChatModel, "ainvoke", invoke)
+    first = await asyncio.wait_for(collect(runtime.start(single_request)), 3)
+    assert first[-1].name == "run_interrupted"
+    assert (await runtime.checkpoint_state(single_request.run_id))["draft_reply"]["text"] == "人物草稿"
+    resumed = await collect(runtime.resume(single_request.run_id))
+    assert final_replies(resumed)[0]["text"] == "最终回复"
+    assert len(calls) == 3 and calls[1] == calls[2]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("length", [True, False])
+async def test_truncated_stream_recovery_is_bounded(runtime, single_request, monkeypatch, length):
+    async def stream(self, *args, **kwargs):
+        yield AIMessage(content="还没完", response_metadata={"finish_reason": "length"} if length else {})
+        if not length:
+            raise ConnectionError("disconnect")
+    monkeypatch.setattr(FakeChatModel, "astream", stream)
+    events = await collect(runtime.start(single_request))
+    assert events[-1].name == "run_interrupted"
+    for expected in ["run_interrupted", "run_error"]:
+        events = await collect(runtime.resume(single_request.run_id))
+        assert events[-1].name == expected
+        assert not final_replies(events)

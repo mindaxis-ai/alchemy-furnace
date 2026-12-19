@@ -43,9 +43,41 @@
     "failed": "Could not load or update skills.",
     "remove": "Remove {name}"
   },
+  "archiveBinding": {
+    "title": "The Archive libraries (select multiple)",
+    "pageTitle": "The Archive",
+    "guide": "Start the local MCP service in The Archive and paste the shared URL below.",
+    "usage": "Select libraries when creating or editing an agent. In a direct chat, choose Search Archive and confirm. Results may be sent to your model.",
+    "address": "Local MCP URL",
+    "confirm": "Changing or disconnecting clears library selections for all agents. Continue?",
+    "busy": "Connecting…",
+    "connect": "Connect and load libraries",
+    "disconnect": "Disconnect",
+    "offline": "Check the local URL and confirm The Archive supports archive_list_kbs and kb_ids for search and read.",
+    "stored": "Saved URL",
+    "online": "Connected · {count} shared libraries",
+    "settings": "Configure The Archive in Settings",
+    "empty": "Share libraries in The Archive first.",
+    "clear": "Clear unavailable selection",
+    "save": "Save selection",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "error": "Refresh and select libraries again."
+  },
   "agentMCP": {
     "title": "MCP connector",
     "description": "Connect a Streamable HTTP MCP server and choose which tools this agent can use.",
+    "archive": {
+      "name": "The Archive",
+      "intro": "Connect The Archive to let this agent search shared local documents, read passages and cite sources.",
+      "download": "Download The Archive",
+      "install": "Choose a compatible package under Assets on GitHub. On Apple silicon Macs, download TheArchive-mac-arm64.zip, unzip it and open the app.",
+      "share": "Import documents and open 炼丹炉. Before starting MCP, select one or more libraries for this agent, name the preset and click 保存当前勾选. Repeat for other agents. Confirm the sharing scope, start MCP and copy the full preset URL ending in /mcp/1 or similar. Keep the app running.",
+      "connect": "Paste the URL below and leave the bearer token blank. Click “Connect and discover tools”, enable archive_search and archive_read, then save tool permissions.",
+      "ask": "In a private chat with this agent, ask “Find the submission requirements and cite the source.” Click “Use MCP”, review the arguments and approve the call.",
+      "privacy": "If you use a cloud model, retrieved passages may be sent to the model provider.",
+      "failed": "Could not open the browser. Copy this address instead."
+    },
     "endpoint": "Server URL",
     "token": "Bearer token (optional)",
     "tokenSaved": "Token saved",
@@ -121,6 +153,7 @@
   },
   "settings": {
     "tabs": {
+      "archive": "The Archive",
       "models": "Model Management",
       "fire": "Furnace",
       "about": "About",
@@ -1024,6 +1057,9 @@
     "stream": {
       "retry": "Retry",
       "interrupted": "The connection ended before this response completed. Retry to start a new attempt.",
+      "paused": "Response interrupted",
+      "resume": "Continue",
+      "restart": "Start over",
       "retryBoundary": "New attempt after an interrupted group turn; completed replies remain above.",
       "pending": "Waiting for a response...",
       "noResponse": "No valid response was received. Please retry."
@@ -1037,6 +1073,7 @@
       "polish": "Polish",
       "polishing": "Polishing…",
       "polishFailed": "Could not polish the draft.",
+      "archiveUse": "Search Archive",
       "mcpUse": "Use MCP",
       "mcpPreparing": "Finding a tool…",
       "mcpReview": "Review the tool call and the data sent to the MCP server",

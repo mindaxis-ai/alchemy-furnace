@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/alchemy-furnace/server/internal/agentmcp"
 
 	"github.com/alchemy-furnace/server/internal/errors"
 	"github.com/alchemy-furnace/server/model"
@@ -25,7 +26,7 @@ type Agent interface {
 
 	// CreateAgent 创建道人;model_name 非空时校验其引用已启用模型配置
 	// proactivity 为 nil 时取默认值 50;合法区间 0-100,越界返回 InvalidRequest
-	CreateAgent(ctx context.Context, name string, avatar string, personality string, modelName string, proactivity *int) (*model.DaoAgent, errors.Error)
+	CreateAgent(ctx context.Context, name string, avatar string, personality string, modelName string, proactivity *int, binding *agentmcp.ArchiveBinding) (*model.DaoAgent, errors.Error)
 
 	// UpdateAgent 按 UUID 部分更新道人(nil 字段不更新);性格变化时失效语言模式缓存
 	// proactivity 合法区间 0-100;nil=不更新;memoryEnabled nil=不更新

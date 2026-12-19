@@ -729,18 +729,18 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     sessionId: string,
     isGroup: boolean,
     transport: (handlers: StreamHandlers) => Promise<void>,
-    opts?: { interruptedText?: string },
+    opts?: { interruptedText?: string; runId?: string },
   ) => {
     const generation = ++streamGenerationRef.current
     const isActiveStream = () => generation === streamGenerationRef.current && currentSessionRef.current?.id === sessionId
 
     // 每个请求独立持有部分内容/当前发言人/终止状态；迟到的旧请求回调不能污染新回合。
-    let turnRunId = '' // accepted 携带的 run_id(中断收尾的回退定位)
+    let turnRunId = opts?.runId || '' // accepted 携带的 run_id(中断收尾的回退定位)
     let turnPartial = false
     let speakerPartial = false
     let activeSpeaker: StreamSpeakerInfo | null = null
     let turnTerminated = false
-    let accepted = false
+    let accepted = Boolean(turnRunId)
     let singlePromptDebug: PromptDebugPayload | undefined
     const groupPromptDebug = new Map<string, PromptDebugPayload>()
     dispatch({ type: 'SET_STREAMING', payload: true })
@@ -962,7 +962,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     interruptedRunRef.current = null
     dispatch({ type: 'CLEAR_INTERRUPTED_RUN' })
     dispatch({ type: 'DISCARD_RUN_FRAGMENT', payload: { runId } })
-    await runStreamPipeline(sessionId, isGroup, (handlers) => chatService.resumeChatRun(runId, handlers))
+    await runStreamPipeline(sessionId, isGroup, (handlers) => chatService.resumeChatRun(runId, handlers), { runId })
   }, [runStreamPipeline])
 
   /** 停止当前流式生成(中断连接,服务端保存部分内容) */

@@ -18,9 +18,7 @@
   续跑追加 ``:{gen}``（gen 1、2…）；同一 run 的所有代次共用前缀分区；
 - **每个线程恰好 ainvoke 一次**：resume 永远是新代次线程。顶层检查点携带
   「计划 + 已完成回复」，重放时子图在差集上裁决（见 graphs/group.py 守卫）；
-- 进程重启后的恢复：Go 侧重启引擎后调用方扫描 ``alist(None)`` 中
-  ``<session>:<run>`` 形态的线程前缀重建 run 清单（Task 9 接线，本模块
-  resume 以进程内注册表为准，interrupted 检查点保留在库中）。
+- 续跑依赖当前进程内的运行记录；引擎重启后不可恢复。
 
 终态清理：completed/failed/cancelled 到达即删除该 run 全部代次线程并弹出
 注册表；interrupted 保留（可续跑）。取消语义：start 取代同会话活跃旧 run
@@ -67,6 +65,7 @@ class CancellationToken:
     """
 
     def __init__(self) -> None:
+        self._stop = asyncio.Event()
         self._reason: str | None = None
 
     @property
@@ -80,6 +79,10 @@ class CancellationToken:
     def cancel(self, reason: str) -> None:
         if self._reason is None:
             self._reason = reason
+            self._stop.set()
+
+    async def wait(self):
+        await self._stop.wait()
 
 
 class RunNotFoundError(LookupError):
@@ -158,7 +161,7 @@ class ConversationRuntime:
         """开始一次新 run（async generator：逐条产出事件到终态收尾）。
 
         同一会话仍在跑的旧 run 会被取代：旧 token 置 cancelled（终态语义，
-        图在发言人边界收敛后由旧驱动清理）；interrupted 旧记录不受影响。
+        图在发言人边界收敛后由旧驱动清理）；已暂停的旧记录清理。
         """
         await self._ensure_saver()
         run_id, session_id = request.run_id, request.session_id
@@ -170,6 +173,9 @@ class ConversationRuntime:
                 and not rec.task.done()
             ):
                 rec.token.cancel(_CANCELLED)
+        for old in list(self._runs.values()):
+            if old.session_id == session_id and old.task and old.task.done():
+                await self._cleanup_run(old, old.run_id)
         token = CancellationToken()
         thread = _thread_id(session_id, run_id, 0)
         rec = _RunRecord(
@@ -211,13 +217,16 @@ class ConversationRuntime:
         裁决）；outcome 复位 None 让收束节点重新裁决。新代次线程是空态，
         reducer 把历史值并入 = 干净重放（同线程二次 ainvoke 会损坏 reducer
         通道，见模块 docstring）。凭据复用记录里的副本（内存态；进程重启后
-        由 Task 9 Go 侧重供）。
+        后旧记录不可续跑）。
         """
         await self._ensure_saver()
         rec = self._runs.get(run_id)
-        if rec is None:
+        if rec is None or (rec.task is not None and not rec.task.done()):
             raise RunNotFoundError(f"run 不存在或已终态清理: {run_id}")
-        values = await self._latest_values(rec.thread_ids[-1])
+        previous = rec.thread_ids[-1]
+        values = await self._latest_values(previous)
+        if rec.thread_ids[-1] != previous or self._runs.get(run_id) is not rec:
+            raise RunNotFoundError("该回合已经恢复")
         if values is None or values.get("outcome") != _INTERRUPTED:
             raise RunNotFoundError(f"run 没有可续跑的 interrupted 检查点: {run_id}")
         gen = len(rec.thread_ids)
@@ -261,6 +270,8 @@ class ConversationRuntime:
         rec = self._runs.get(run_id)
         if rec is None:
             return None
+        if rec.task and not rec.task.done() and rec.token.is_cancelled:
+            await asyncio.wait([rec.task], timeout=2)
         return await self._latest_values(rec.thread_ids[-1])
 
     # ------------------------------------------------------------------
@@ -293,11 +304,13 @@ class ConversationRuntime:
                 context=context,
             )
             outcome = result.get("outcome")
-            if outcome not in _TERMINAL_OUTCOMES:
+            if outcome is None:
                 if context.cancellation.is_cancelled:
                     outcome = context.cancellation.reason
                 else:
                     outcome = "completed"
+            if outcome == _INTERRUPTED and rec.token.reason == _CANCELLED:
+                outcome = _CANCELLED
             if outcome == _INTERRUPTED:
                 queue.put_nowait(
                     OrchestrationEvent(

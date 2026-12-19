@@ -27,6 +27,8 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langgraph.graph import END, StateGraph
 from langgraph.runtime import Runtime
 
+from app.orchestration.archive import archive_context
+from app.orchestration.recovery import read_draft
 from app.orchestration.contracts import (
     AgentReply,
     AgentSnapshot,
@@ -41,6 +43,7 @@ from app.orchestration.contracts import (
 )
 from app.orchestration.events import OrchestrationEvent, redact_event_payload
 from app.orchestration.humanizer import (
+    HUMANIZER_STYLE,
     HUMANIZER_SYSTEM_PROMPT,
     build_humanizer_messages,
     constrain_to_budget,
@@ -75,6 +78,7 @@ _ROLE_NAMES = {"system": "system", "human": "user", "ai": "assistant"}
 #: 都剔除这些通道后另起干净状态（reducer 会把已完成回复并入子运行结果，
 #: 造成重复终稿——这是发言人级隔离的公共词汇，归属 DaoistGraph 边界）。
 _TRANSIENT_CHANNELS = (
+    "inline_humanizer",
     "selected_memories",
     "prompt_messages",
     "validation_retries",
@@ -172,7 +176,7 @@ def select_memories(state: ConversationState) -> dict[str, Any]:
 
 
 def compile_prompt(
-    state: ConversationState, runtime: Runtime[RuntimeContext]
+    state: ConversationState, runtime: Runtime[RuntimeContext], *, announce: bool = True
 ) -> dict[str, Any]:
     """编译最终消息列表（JSON 形态进状态），并宣告发言人开始。"""
     agent = _current_agent(state)
@@ -193,7 +197,11 @@ def compile_prompt(
         ),
         budget=ResponseBudget.model_validate(state["response_budget"]),
         task=task,
+        style=HUMANIZER_STYLE if state.get("inline_humanizer") else "",
     )
+    prompt_rows = [{"role": _ROLE_NAMES[m.type], "content": m.content} for m in messages]
+    if not announce:
+        return {"prompt_messages": prompt_rows}
     # 顺序约定：speaker_started 恰一次且先于任何模型产物（重试不重发）。
     _emit(
         runtime,
@@ -201,7 +209,6 @@ def compile_prompt(
         "speaker_started",
         {"agent_id": agent.agent_id, "task": task},
     )
-    prompt_rows = [{"role": _ROLE_NAMES[m.type], "content": m.content} for m in messages]
     if runtime.context.debug_enabled:
         _emit(
             runtime,
@@ -235,9 +242,16 @@ async def invoke_model(
     )
     messages = _to_messages(state["prompt_messages"])
     budget = ResponseBudget.model_validate(state["response_budget"])
-    reply = await model.ainvoke(messages, max_tokens=budget.max_tokens)
-    text = reply.content if isinstance(reply.content, str) else str(reply.content)
+    if state["session_type"] == "single" and "inline_humanizer" in state:
+        text, outcome = await read_draft(model, messages, budget, state, ctx.cancellation)
+        if outcome:
+            return {"partial_draft": text, "outcome": outcome,
+                    "generation_interruptions": state.get("generation_interruptions", 0) + 1}
+    else:
+        reply = await model.ainvoke(messages, max_tokens=budget.max_tokens)
+        text = reply.content if isinstance(reply.content, str) else str(reply.content)
     return {
+        "partial_draft": "",
         "draft_reply": {
             "agent_id": agent.agent_id,
             "reply_id": uuid4().hex,
@@ -291,6 +305,9 @@ async def humanize_reply(
         state["semantic_understanding"]
     )
     draft_text = str(state.get("draft_reply", {}).get("text", ""))
+    # 首轮已带表达约束，仍走相同终稿校验。未通过时才调用独立编辑模型。
+    if state.get("inline_humanizer") and not state.get("humanizer_retries"):
+        return {"humanized_reply": {"text": draft_text, "failed": False}}
     messages = build_humanizer_messages(
         agent,
         understanding,
@@ -348,6 +365,11 @@ def validate_final_reply(
     # 草稿已通过确定性报数校验时，Humanizer 不得改号或添字。
     ordinal_valid = not _violates_ordinal_text(state, candidate)
     candidate_valid = validation.valid and ordinal_valid
+    archive = archive_context(UserTurnSnapshot.model_validate(state["user_turn"]).tool_result)
+    if archive:
+        candidate_valid = candidate_valid and archive.valid_refs(candidate)
+        if not archive.valid_refs(draft_text):
+            raise ValueError("unknown archive reference")
     retries = int(state.get("humanizer_retries", 0))
     if not failed and not candidate_valid and retries < 1:
         return {"humanizer_retries": retries + 1, "retry_pending": True}
@@ -367,6 +389,8 @@ def validate_final_reply(
             raise ValueError("no safe final reply")
     if not text.strip():
         raise ValueError("empty final reply")
+    if archive:
+        text = archive.cite(text)
     reply = AgentReply(
         reply_id=draft["reply_id"],
         run_id=state["run_id"],

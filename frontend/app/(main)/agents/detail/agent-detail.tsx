@@ -49,6 +49,7 @@ import { AgentPillComposer } from '@/components/agent-pill-composer'
 import { AgentSkillsPanel } from '@/components/agents/agent-skills-panel'
 import { AgentSchedulePanel } from '@/components/agents/agent-schedule-panel'
 import { AgentDocumentsPanel } from '@/components/agents/agent-documents-panel'
+import { ArchivePicker } from '@/components/agents/archive'
 import { AgentMCPPanel } from '@/components/agents/agent-mcp-panel'
 import { ConsumeInventoryPillModal } from '@/components/agents/consume-inventory-pill-modal'
 import { ActionFeedback } from '@/components/interaction/action-feedback'
@@ -1136,6 +1137,7 @@ export default function AgentDetailPage({ agentId }: AgentDetailPageProps) {
         {isDesktop() && <AgentSkillsPanel key={agent.id} agentId={agent.id} />}
         {isDesktop() && <AgentSchedulePanel key={`schedule-${agent.id}`} agentId={agent.id} />}
         {isDesktop() && <AgentDocumentsPanel key={`docs-${agent.id}`} agentId={agent.id} />}
+        {isDesktop() && <ArchivePicker key={agent.id} agentId={agent.id} initial={agent.archive_binding} />}
         {isDesktop() && <AgentMCPPanel key={`mcp-${agent.id}`} agentId={agent.id} />}
         {/* 语言模式缓存状态 */}
         {languagePattern && (

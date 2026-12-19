@@ -135,3 +135,7 @@ class OpenAICompatibleAdapter(BaseChatModel):
         yield from self.client._stream(
             messages, stop=stop, run_manager=run_manager, **kwargs
         )
+
+    async def _astream(self, messages, stop=None, run_manager=None, **kwargs):
+        async for chunk in self.client._astream(messages, stop=stop, run_manager=run_manager, **kwargs):
+            yield chunk

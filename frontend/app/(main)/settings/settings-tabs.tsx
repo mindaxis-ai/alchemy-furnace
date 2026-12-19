@@ -14,13 +14,14 @@ import { getVersion, openExternalUrl, type VersionInfo } from '@/services/system
 import { isDesktop } from '@/services/api'
 import { UpdateDialog } from '@/components/update-dialog'
 import { TopTabs } from '@/components/interaction/top-tabs'
+import { ArchiveSettings } from '@/components/agents/archive'
 import { ModelsPanel } from '@/components/models/models-panel'
 import { FireEffectPanel } from '@/components/settings/fire-effect-panel'
 import { ProfilePanel } from '@/components/settings/profile-panel'
 import { LanguagePanel } from '@/components/settings/language-panel'
 import { DiagnosticsPanel } from '@/components/settings/diagnostics-panel'
 
-const TAB_KEYS = ['models', 'fire', 'profile', 'language', 'about', 'diagnostics'] as const
+const TAB_KEYS = ['models', 'archive', 'fire', 'profile', 'language', 'about', 'diagnostics'] as const
 type TabKey = (typeof TAB_KEYS)[number]
 
 const WEBSITE_URL = 'https://mindaxis-ai.pages.dev/alchemy-furnace/'
@@ -30,6 +31,7 @@ const AUTHOR_URL = 'https://github.com/yusanwen-code'
 
 function isTabKey(v: string | null): v is TabKey {
   return (
+    (v === 'archive' && isDesktop()) ||
     v === 'models' ||
     v === 'fire' ||
     v === 'profile' ||
@@ -59,6 +61,7 @@ export function SettingsTabs() {
         <TopTabs
           tabs={[
             { key: 'models', label: t('models') },
+            ...(isDesktop() ? [{ key: 'archive', label: t('archive') }] : []),
             { key: 'fire', label: t('fire') },
             { key: 'profile', label: t('profile') },
             { key: 'language', label: t('language') },
@@ -71,6 +74,8 @@ export function SettingsTabs() {
       </div>
       {active === 'models' ? (
         <ModelsPanel />
+      ) : active === 'archive' ? (
+        <ArchiveSettings />
       ) : active === 'fire' ? (
         <FireEffectPanel />
       ) : active === 'profile' ? (

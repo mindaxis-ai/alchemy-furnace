@@ -88,7 +88,7 @@ func TestMCPProposalCallsGrantedToolExactlyOnceAfterApproval(t *testing.T) {
 	svc.engineBaseURL = engineendpoint.Static(engine.URL)
 	sessionID := uuid.MustParse(session.ChatSessionID)
 	const draft = "Lookup this ID"
-	proposal, err := svc.ProposeMCP(context.Background(), sessionID, draft)
+	proposal, err := svc.ProposeMCP(context.Background(), sessionID, draft, false)
 	if err != nil || proposal == nil || !strings.Contains(proposal.ArgumentsJSON, "9007199254740993") {
 		t.Fatalf("proposal=%+v err=%v", proposal, err)
 	}
@@ -142,7 +142,7 @@ func TestMCPPlanEvaluatesTwoDependentStepsWithSeparateApproval(t *testing.T) {
 	agent.MCP = &agentmcp.Config{Endpoint: connector.URL, AllowedTools: []string{"lookup", "inspect"}}
 	svc.engineBaseURL = engineendpoint.Static(engine.URL)
 	ctx, sessionID, draft := context.Background(), uuid.MustParse(session.ChatSessionID), "Look up and inspect the item"
-	first, err := svc.ProposeMCP(ctx, sessionID, draft)
+	first, err := svc.ProposeMCP(ctx, sessionID, draft, false)
 	if err != nil || first == nil || first.Tool != "lookup" || calls.Load() != 0 {
 		t.Fatalf("initial proposal: %v, %v; calls=%d", first, err, calls.Load())
 	}
@@ -153,6 +153,12 @@ func TestMCPPlanEvaluatesTwoDependentStepsWithSeparateApproval(t *testing.T) {
 	if _, err := svc.AdvanceMCPPlan(ctx, sessionID, draft, first.ID); err == nil || calls.Load() != 1 {
 		t.Fatal("first approval was replayable")
 	}
+	// A saved result must not be sent to the model after revocation.
+	agent.MCP.AllowedTools = []string{"inspect"}
+	if _, err := svc.callApprovedMCP(ctx, session, service.ConversationCommand{SessionUID: sessionID, Content: draft, MCPApproval: step.Finish}); err == nil {
+		t.Fatal("revoked result was still usable")
+	}
+	agent.MCP.AllowedTools = []string{"lookup", "inspect"}
 	last, err := svc.AdvanceMCPPlan(ctx, sessionID, draft, step.Next.ID)
 	if err != nil || last.Next != nil || last.Completed != 2 || calls.Load() != 2 {
 		t.Fatalf("step two: %v, %v; calls=%d", last, err, calls.Load())
@@ -160,5 +166,57 @@ func TestMCPPlanEvaluatesTwoDependentStepsWithSeparateApproval(t *testing.T) {
 	output, finishErr := svc.callApprovedMCP(ctx, session, service.ConversationCommand{SessionUID: sessionID, Content: draft, MCPApproval: last.Finish})
 	if finishErr != nil || !strings.Contains(output, "fixture-item-42") || !strings.Contains(output, "verified-result") || calls.Load() != 2 {
 		t.Fatalf("finish: %q, %v; calls=%d", output, finishErr, calls.Load())
+	}
+}
+
+func TestArchiveApprovalScope(t *testing.T) {
+	server := mcp.NewServer(&mcp.Implementation{Name: "fixture", Version: "1"}, nil)
+	var calls atomic.Int32
+	for _, name := range []string{"archive_list_kbs", "archive_search", "archive_read"} {
+		server.AddTool(&mcp.Tool{Name: name, InputSchema: map[string]any{"type": "object", "properties": map[string]any{"kb_ids": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}}}}},
+			func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				result := `{"libraries":[{"id":1,"name":"A"},{"id":2,"name":"B"}]}`
+				if name != "archive_list_kbs" {
+					calls.Add(1)
+					if !strings.Contains(string(req.Params.Arguments), `"kb_ids":[1,2]`) {
+						t.Errorf("wrong scope %s", req.Params.Arguments)
+					}
+					result = "found"
+				}
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: result}}}, nil
+			})
+	}
+	connector := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
+	defer connector.Close()
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]string{"content": `{"tool":"archive_search","arguments":{"kb_ids":[999]}}`}})
+	}))
+	defer engine.Close()
+	svc, _, agents, session, _ := buildSnapshotFixture(t)
+	agent := agents["zhang"]
+	session.Type, session.AgentID = model.SessionTypeSingle, &agent.DaoAgentID
+	agent.MCP = &agentmcp.Config{Endpoint: "https://example.org", AllowedTools: []string{"other"}}
+	agent.ArchiveBinding = &agentmcp.ArchiveBinding{Endpoint: connector.URL + "/mcp", IDs: []int{1, 2}}
+	svc.engineBaseURL = engineendpoint.Static(engine.URL)
+	ctx, sid := context.Background(), uuid.MustParse(session.ChatSessionID)
+	libs, err := agentmcp.ArchiveLibraries(ctx, agent.ArchiveBinding.Endpoint)
+	if err != nil || !agent.ArchiveBinding.Valid(libs) {
+		t.Fatalf("catalog %v %v", libs, err)
+	}
+	for i := 0; i < 2; i++ {
+		p, e := svc.ProposeMCP(ctx, sid, "search", true)
+		if e != nil || p == nil || strings.Contains(p.ArgumentsJSON, "999") {
+			t.Fatalf("proposal %v %v", p, e)
+		}
+		if i == 1 {
+			agent.ArchiveBinding.IDs = []int{2}
+		}
+		_, err = svc.callApprovedMCP(ctx, session, service.ConversationCommand{SessionUID: sid, Content: "search", MCPApproval: p.ID})
+		if (err != nil) != (i == 1) {
+			t.Fatalf("attempt %d error %v", i, err)
+		}
+	}
+	if calls.Load() != 1 || agent.MCP.Endpoint != "https://example.org" {
+		t.Fatal("wrong approval or generic MCP changed")
 	}
 }

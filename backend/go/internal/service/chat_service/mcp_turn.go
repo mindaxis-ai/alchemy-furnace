@@ -21,6 +21,7 @@ import (
 )
 
 type mcpApproval struct {
+	archive      bool
 	session      uuid.UUID
 	agent        string
 	config       [32]byte
@@ -80,11 +81,24 @@ func mcpToken(config *agentmcp.Config) (string, error) {
 	return crypto.Decrypt(config.EncryptedToken, configuration.Configuration.ModelKeySecret)
 }
 
-func (s *Chat) ProposeMCP(ctx context.Context, sessionUID uuid.UUID, draft string) (*service.MCPProposal, ierr.Error) {
-	return s.proposeMCP(ctx, sessionUID, draft, nil)
+// Project a separate tool configuration without borrowing the generic MCP token.
+func mcpAgent(agent *model.DaoAgent, archive bool) *model.DaoAgent {
+	if !archive {
+		return agent
+	}
+	projected := *agent
+	projected.MCP = nil
+	if b := agent.ArchiveBinding; b != nil && len(b.IDs) > 0 {
+		projected.MCP = &agentmcp.Config{Endpoint: b.Endpoint, AllowedTools: []string{"archive_search", "archive_read"}, KBIDs: b.IDs}
+	}
+	return &projected
 }
 
-func (s *Chat) proposeMCP(ctx context.Context, sessionUID uuid.UUID, draft string, observations []json.RawMessage) (*service.MCPProposal, ierr.Error) {
+func (s *Chat) ProposeMCP(ctx context.Context, sessionUID uuid.UUID, draft string, archive bool) (*service.MCPProposal, ierr.Error) {
+	return s.proposeMCP(ctx, sessionUID, draft, nil, archive)
+}
+
+func (s *Chat) proposeMCP(ctx context.Context, sessionUID uuid.UUID, draft string, previous *mcpApproval, archive bool) (*service.MCPProposal, ierr.Error) {
 	draft = strings.TrimSpace(draft)
 	if draft == "" || len(draft) > 64<<10 {
 		return nil, ierr.ErrorInvalidRequest("service.chat.mcp_draft")
@@ -104,9 +118,17 @@ func (s *Chat) proposeMCP(ctx context.Context, sessionUID uuid.UUID, draft strin
 	if agentErr != nil {
 		return nil, agentErr
 	}
+	agent = mcpAgent(agent, archive)
 	config := agent.MCP
 	if config == nil || len(config.AllowedTools) == 0 {
 		return nil, ierr.New(ierr.ErrorTypeInvalidRequest, "service.chat.mcp_not_enabled", "此道人没有已授权的 MCP 工具")
+	}
+	var observations []json.RawMessage
+	if previous != nil {
+		if !previous.permitted(agent, draft) {
+			return nil, ierr.ErrorInvalidRequest("service.chat.mcp_plan_invalid")
+		}
+		observations = previous.observations
 	}
 	token, err := mcpToken(config)
 	if err != nil {
@@ -115,6 +137,9 @@ func (s *Chat) proposeMCP(ctx context.Context, sessionUID uuid.UUID, draft strin
 	catalog, err := agentmcp.Discover(ctx, config.Endpoint, token)
 	if err != nil {
 		return nil, ierr.New(ierr.ErrorTypeInvalidRequest, "service.chat.mcp_catalog", "无法读取 MCP 工具列表")
+	}
+	if archive && !agentmcp.SupportsArchive(catalog) {
+		return nil, ierr.ErrorInvalidRequest("archive.incompatible")
 	}
 	allowed := make([]agentmcp.Tool, 0)
 	for _, tool := range catalog {
@@ -155,13 +180,16 @@ func (s *Chat) proposeMCP(ctx context.Context, sessionUID uuid.UUID, draft strin
 	if err := decoder.Decode(&args); err != nil || args == nil {
 		return nil, ierr.ErrorInvalidRequest("service.chat.mcp_arguments")
 	}
+	if archive {
+		args["kb_ids"] = config.KBIDs
+	}
 	preview, err := json.MarshalIndent(args, "", "  ")
 	if err != nil {
 		return nil, ierr.ErrorInvalidRequest("service.chat.mcp_arguments")
 	}
 	id := uuid.New()
 	if !s.mcpApprovals.save(id, mcpApproval{
-		session: sessionUID, agent: agent.DaoAgentID, config: mcpConfigHash(config),
+		archive: archive, session: sessionUID, agent: agent.DaoAgentID, config: mcpConfigHash(config),
 		draft: draft, tool: proposed.Tool, skill: agentskill.MatchSkill(draft, agent.InstalledSkillNames),
 		args: args, expires: time.Now().Add(5 * time.Minute),
 		observations: observations,
@@ -177,6 +205,14 @@ func (s *Chat) callApprovedMCP(ctx context.Context, session *model.ChatSession, 
 		return "", err
 	}
 	if approval.finish {
+		agentID, parseErr := uuid.Parse(approval.agent)
+		if parseErr != nil {
+			return "", parseErr
+		}
+		agent, _, accessErr := s.validateChatAgentAccess(ctx, agentID)
+		if accessErr != nil || !approval.permitted(mcpAgent(agent, approval.archive), cmd.Content) {
+			return "", errors.New("MCP result permissions changed")
+		}
 		data, err := json.Marshal(approval.observations)
 		return string(data), err
 	}
@@ -200,6 +236,24 @@ func (s *Chat) takeMCPApproval(session *model.ChatSession, cmd service.Conversat
 	return approval, nil
 }
 
+// Recheck every contributing tool, including earlier steps of a multi-tool plan.
+func (a mcpApproval) permitted(agent *model.DaoAgent, draft string) bool {
+	if agent.DaoAgentID != a.agent || agent.MCP == nil || mcpConfigHash(agent.MCP) != a.config ||
+		agentskill.MatchSkill(draft, agent.InstalledSkillNames) != a.skill ||
+		!skillAllowsMCP(agent, draft, a.tool) {
+		return false
+	}
+	for _, raw := range a.observations {
+		var step struct {
+			Tool string `json:"tool"`
+		}
+		if json.Unmarshal(raw, &step) != nil || !skillAllowsMCP(agent, draft, step.Tool) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Chat) executeMCPApproval(ctx context.Context, draft string, approval mcpApproval) (string, error) {
 	agentID, err := uuid.Parse(approval.agent)
 	if err != nil {
@@ -209,15 +263,20 @@ func (s *Chat) executeMCPApproval(ctx context.Context, draft string, approval mc
 	if accessErr != nil {
 		return "", accessErr
 	}
+	agent = mcpAgent(agent, approval.archive)
 	config := agent.MCP
-	if config == nil || mcpConfigHash(config) != approval.config ||
-		agentskill.MatchSkill(draft, agent.InstalledSkillNames) != approval.skill ||
-		!skillAllowsMCP(agent, draft, approval.tool) {
+	if !approval.permitted(agent, draft) {
 		return "", errors.New("MCP tool permissions changed")
 	}
 	token, err := mcpToken(config)
 	if err != nil {
 		return "", err
+	}
+	if approval.archive {
+		catalog, e := agentmcp.Discover(ctx, config.Endpoint, "")
+		if e != nil || !agentmcp.SupportsArchive(catalog) {
+			return "", errors.New("archive scope unavailable")
+		}
 	}
 	output, err := agentmcp.Call(ctx, config.Endpoint, token, approval.tool, approval.args)
 	if err != nil {

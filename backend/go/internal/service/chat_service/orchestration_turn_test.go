@@ -628,3 +628,18 @@ func TestResumeUnknownRunErrorsWithoutEngineCall(t *testing.T) {
 		t.Fatalf("error payload = %+v, want run_not_found+terminal", p)
 	}
 }
+
+func TestResumeRejectsChangedModelBeforeEngineCall(t *testing.T) {
+	var paths []string
+	server := newGroupOrchestrationServer(t, &paths, []turnEvent{{"run_interrupted", "{}"}})
+	svc, chats, session := rawSingleFixture(t, server)
+	svc.RunConversation(context.Background(), service.ConversationCommand{
+		SessionUID: mustUID(t, session.ChatSessionID), Content: "hello",
+	}, newTurnEventRecorder().emit)
+	session.Agent.ModelName = "changed"
+	rec := newTurnEventRecorder()
+	svc.RunConversationResume(context.Background(), mustUID(t, chats.runs[0].ChatRunID), rec.emit)
+	if len(paths) != 1 || len(rec.data["error"]) != 1 {
+		t.Fatal(paths, rec.events)
+	}
+}

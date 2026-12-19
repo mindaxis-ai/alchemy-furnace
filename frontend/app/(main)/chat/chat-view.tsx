@@ -82,7 +82,7 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
   const t = useTranslations('chatView')
   const launchFlow = useChatLaunchFlow()
 
-  const { state: chatState, dispatch, fetchSessions, loadMessages, loadOlderMessages, clearCurrent, streamMessage, renameSession, deleteSession, stopStream } = useChat()
+  const { state: chatState, dispatch, fetchSessions, loadMessages, loadOlderMessages, clearCurrent, streamMessage, renameSession, deleteSession, stopStream, continueRun } = useChat()
   const { state: agentState, fetchAgents } = useAgent()
 
   const [input, setInput] = useState('')
@@ -677,6 +677,21 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
               </div>
             )}
 
+            {chatState.interruptedRunId && !chatState.streaming && !readOnlyReason &&
+              currentSession.type !== 'group' && !messages.some(message =>
+                message.incomplete && message.run_id === chatState.interruptedRunId) && (
+              <div className="flex items-center justify-center gap-4 text-sm text-muted-foreground">
+                <span>{t('stream.paused')}</span>
+                <button type="button" className="font-medium text-primary hover:underline"
+                  onClick={() => { void continueRun() }}>{t('stream.resume')}</button>
+                <button type="button" className="hover:underline" onClick={() => {
+                  const last = [...messages].reverse().find(message => message.role === 'user')
+                  if (last) void streamMessage(currentSession.id, last.content, {
+                    retry: true, reuseUserMessage: true, interruptedText: t('stream.interrupted'),
+                  })
+                }}>{t('stream.restart')}</button>
+              </div>
+            )}
             <div ref={messagesEndRef} />
           </div>
 
@@ -711,6 +726,7 @@ export function ChatView({ sessionId }: { sessionId?: string }) {
         <ChatInput
           key={currentSession.id}
           sessionId={currentSession.id}
+          archiveEnabled={currentSession.type !== 'group' && Boolean(currentSession.archive_enabled)}
           mcpEnabled={currentSession.type !== 'group' && Boolean(currentSession.mcp_enabled)}
           value={input}
           onChange={setInput}
@@ -1179,6 +1195,7 @@ function AgentSelectModal({
 
 function ChatInput({
   sessionId,
+  archiveEnabled,
   mcpEnabled,
   value,
   onChange,
@@ -1191,6 +1208,7 @@ function ChatInput({
   disabledReason,
 }: {
   sessionId: string
+  archiveEnabled: boolean
   mcpEnabled: boolean
   value: string
   onChange: (v: string) => void
@@ -1249,14 +1267,14 @@ function ChatInput({
     }
   }
 
-  const prepareMCP = async () => {
-    if (draftOperation.current || !mcpEnabled || disabled || streaming || !value.trim()) return
+  const prepareMCP = async (archive = false) => {
+    if (draftOperation.current || !(archive ? archiveEnabled : mcpEnabled) || disabled || streaming || !value.trim()) return
     invalidateDraftActions()
     const token = Symbol()
     draftOperation.current = token
     setProposing(true)
     try {
-      const result = await proposeChatMCP(sessionId, value.trim())
+      const result = archive ? await proposeChatMCP(sessionId, value.trim(), true) : await proposeChatMCP(sessionId, value.trim())
       if (draftOperation.current !== token) return
       setProposal(result.proposal)
       if (!result.proposal) setMCPStatus('none')
@@ -1276,7 +1294,7 @@ function ChatInput({
   }
 
   const advancePlan = async () => {
-    if (!proposal || draftOperation.current || disabled || streaming || !mcpEnabled) return
+    if (!proposal || draftOperation.current || disabled || streaming || !(mcpEnabled || archiveEnabled)) return
     const token = Symbol()
     draftOperation.current = token
     setProposing(true)
@@ -1463,12 +1481,12 @@ function ChatInput({
               {proposal.arguments_json}
             </pre>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="dao-btn-primary" disabled={disabled || streaming || !mcpEnabled}
+              <button type="button" className="dao-btn-primary" disabled={disabled || streaming || !(mcpEnabled || archiveEnabled)}
                 onClick={() => {
                   invalidateDraftActions()
                   onSend(proposal.id)
                 }}>{t('input.mcpApprove')}</button>
-              <button type="button" className="dao-btn-ghost" disabled={disabled || streaming || !mcpEnabled || proposing}
+              <button type="button" className="dao-btn-ghost" disabled={disabled || streaming || !(mcpEnabled || archiveEnabled) || proposing}
                 onClick={() => void advancePlan()}>{t('input.mcpAdvancePlan')}</button>
               <button type="button" className="dao-btn-ghost" onClick={() => setProposal(null)}>{t('input.mcpCancel')}</button>
             </div>
@@ -1486,6 +1504,13 @@ function ChatInput({
           </button>
           {polishFailed && <span role="alert" className="text-xs text-destructive">{t('input.polishFailed')}</span>}
           {mcpStatus && <span role="status" className="text-xs text-muted-foreground">{t(mcpStatus === 'failed' ? 'input.mcpFailed' : 'input.mcpNone')}</span>}
+          {archiveEnabled && (
+            <button type="button" onClick={() => void prepareMCP(true)}
+              disabled={disabled || streaming || polishing || proposing || !value.trim()}
+              className="h-8 rounded-full px-3 text-sm hover:bg-accent disabled:opacity-40">
+              {t('input.archiveUse')}
+            </button>
+          )}
           {mcpEnabled && (
             <button type="button" onClick={() => void prepareMCP()}
               disabled={disabled || streaming || polishing || proposing || !value.trim()}
