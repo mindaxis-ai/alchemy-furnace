@@ -43,9 +43,41 @@
     "failed": "无法加载或更新技能。",
     "remove": "移除 {name}"
   },
+  "archiveBinding": {
+    "title": "藏经阁知识库（可多选）",
+    "pageTitle": "藏经阁",
+    "guide": "在藏经阁开启本机 MCP 服务，将共享地址粘贴到下方。",
+    "usage": "连接后，在创建道人或道人详情中勾选知识库。单聊时点击「查藏经阁」并确认调用，检索内容可能发送给对话模型。",
+    "address": "本机 MCP 地址",
+    "confirm": "更换地址或断开连接将清除所有道人的选库记录，继续吗？",
+    "busy": "正在连接…",
+    "connect": "连接并读取知识库",
+    "disconnect": "断开连接",
+    "offline": "无法读取知识库。请检查服务地址，并确认藏经阁支持 archive_list_kbs 及按 kb_ids 检索与回读。",
+    "stored": "当前地址",
+    "online": "已连接，共享了 {count} 个知识库",
+    "settings": "前往设置连接藏经阁",
+    "empty": "请先在藏经阁共享知识库。",
+    "clear": "清空失效选择",
+    "save": "保存选库",
+    "saving": "保存中…",
+    "saved": "已保存",
+    "error": "保存失败，请刷新后重新选择。"
+  },
   "agentMCP": {
     "title": "MCP 连接器",
     "description": "连接 Streamable HTTP MCP 服务，选择此道人可以使用的工具。",
+    "archive": {
+      "name": "藏经阁",
+      "intro": "藏经阁是本地知识库。接入后，道人可以检索你共享的文档，回读原文并标注出处。",
+      "download": "下载藏经阁",
+      "install": "在 GitHub 发布页的 Assets 中选择适合本机的安装包。Apple 芯片的 Mac 下载 TheArchive-mac-arm64.zip，解压后打开藏经阁。",
+      "share": "导入文档，打开「炼丹炉」。开启服务前，勾选此道人可用的多个知识库，输入方案名，点击「保存当前勾选」。可为其他道人分别保存组合。确认共享范围后开启本机 MCP，复制对应方案的完整地址（如 /mcp/1），保持藏经阁运行。",
+      "connect": "把地址粘贴到下方「服务地址」，Bearer Token 留空。点击「连接并获取工具」，启用 archive_search 和 archive_read，再点「保存工具权限」。",
+      "ask": "进入与此道人的单聊，输入“查找送审要求并标明出处”，点击「使用 MCP」，核对参数后确认调用。",
+      "privacy": "若使用云端模型，检索到的文档片段可能会发送给模型服务商。",
+      "failed": "无法打开浏览器，请复制以下地址访问。"
+    },
     "endpoint": "服务地址",
     "token": "Bearer Token（可选）",
     "tokenSaved": "凭证已保存",
@@ -121,6 +153,7 @@
   },
   "settings": {
     "tabs": {
+      "archive": "藏经阁",
       "models": "模型管理",
       "fire": "炉火",
       "about": "关于",
@@ -1024,6 +1057,9 @@
     "stream": {
       "retry": "重试",
       "interrupted": "连接在回复完成前中断。可重试并开始一次新的尝试。",
+      "paused": "回答已中断",
+      "resume": "继续回答",
+      "restart": "重新回答",
       "retryBoundary": "群聊中断后开始新的尝试；上方已完成的回复会继续保留。",
       "pending": "正在等待回应...",
       "noResponse": "本轮未收到有效回复，请重试。"
@@ -1037,6 +1073,7 @@
       "polish": "润色",
       "polishing": "润色中…",
       "polishFailed": "润色失败，请稍后重试。",
+      "archiveUse": "查藏经阁",
       "mcpUse": "使用 MCP",
       "mcpPreparing": "正在选择工具…",
       "mcpReview": "确认工具调用与将发送到 MCP 服务的数据",

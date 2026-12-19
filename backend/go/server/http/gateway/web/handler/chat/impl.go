@@ -32,18 +32,19 @@ func New(chat service.Chat) *Chat {
 // SessionResponse 会话响应 DTO:id/agent_id 输出 UUID 字符串,不泄露数字主键
 // 单聊身份:agent_id/agent_name/agent_avatar/agent_status 只对单聊输出,群聊为空或省略
 type SessionResponse struct {
-	ID          string            `json:"id"`
-	Type        string            `json:"type"` // single | group
-	AgentID     string            `json:"agent_id"`
-	AgentName   string            `json:"agent_name,omitempty"`
-	AgentAvatar string            `json:"agent_avatar,omitempty"`
-	AgentStatus string            `json:"agent_status,omitempty"`
-	MCPEnabled  bool              `json:"mcp_enabled,omitempty"`
-	Title       string            `json:"title"`
-	Avatar      string            `json:"avatar,omitempty"`
-	Members     []*MemberResponse `json:"members,omitempty"`
-	CreatedAt   time.Time         `json:"created_at"`
-	UpdatedAt   time.Time         `json:"updated_at"`
+	ID             string            `json:"id"`
+	Type           string            `json:"type"` // single | group
+	AgentID        string            `json:"agent_id"`
+	AgentName      string            `json:"agent_name,omitempty"`
+	AgentAvatar    string            `json:"agent_avatar,omitempty"`
+	AgentStatus    string            `json:"agent_status,omitempty"`
+	ArchiveEnabled bool              `json:"archive_enabled,omitempty"`
+	MCPEnabled     bool              `json:"mcp_enabled,omitempty"`
+	Title          string            `json:"title"`
+	Avatar         string            `json:"avatar,omitempty"`
+	Members        []*MemberResponse `json:"members,omitempty"`
+	CreatedAt      time.Time         `json:"created_at"`
+	UpdatedAt      time.Time         `json:"updated_at"`
 }
 
 // MemberResponse 群成员 DTO(前端抽屉展示用)
@@ -87,6 +88,7 @@ func toSessionResponse(s *model.ChatSession) *SessionResponse {
 		response.AgentName = s.Agent.Name
 		response.AgentAvatar = s.Agent.Avatar
 		response.AgentStatus = s.Agent.Status
+		response.ArchiveEnabled = s.Agent.ArchiveBinding != nil && len(s.Agent.ArchiveBinding.IDs) > 0
 		response.MCPEnabled = s.Agent.MCP != nil && len(s.Agent.MCP.AllowedTools) > 0
 	}
 	if len(s.Members) > 0 {

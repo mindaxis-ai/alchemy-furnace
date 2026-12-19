@@ -195,7 +195,10 @@ export interface Pill {
 export type AgentStatus = 'active' | 'inactive'
 
 /** 道人（AI Agent） */
+export interface ArchiveBinding { endpoint: string; kb_ids: number[] }
+
 export interface Agent {
+  archive_binding?: ArchiveBinding
   id: string
   name: string
   avatar?: string
@@ -327,6 +330,7 @@ export interface GroupMember {
 
 export interface ChatSession {
   id: string
+  archive_enabled?: boolean
   mcp_enabled?: boolean
   /** 会话类型: single 1v1 / group 多道人群 */
   type?: 'single' | 'group'
@@ -392,6 +396,7 @@ export interface ChatMessage {
 
 /** 创建道人请求 */
 export interface CreateAgentRequest {
+  archive_binding?: ArchiveBinding
   name: string
   avatar?: string
   personality?: string

@@ -21,6 +21,7 @@ import (
 var allMigratableModels = []any{
 	&model.ElixirPill{},
 	&model.DaoAgent{},
+	&model.ArchiveSetting{},
 	&model.InstalledSkill{},
 	&model.AgentDocument{},
 	&model.ScheduledTask{},

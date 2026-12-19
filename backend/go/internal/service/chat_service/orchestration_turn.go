@@ -14,9 +14,11 @@ package chat_service
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/alchemy-furnace/server/internal/interface/service"
 	"github.com/alchemy-furnace/server/internal/service/orchestration"
@@ -57,8 +59,15 @@ func (s *Chat) RunConversation(ctx context.Context, cmd service.ConversationComm
 	}
 }
 
-// runSingleConversation LangGraph 单聊轮:落/复用用户消息→run 生命周期→流式映射→收尾。
+// resumeScope 绑定本轮的模型、人物与工具授权，避免配置切换后重放旧上下文。
 // run 建行前移到 accepted 之前(Task 14,设计 §10):accepted 携带 run_id,前端由此定位停止/续跑控件。
+func resumeScope(a model.DaoAgent) string {
+	// JSON tags hide MCP and skill grants on DaoAgent, so include them explicitly.
+	snapshot, _ := json.Marshal([]any{a.DaoAgentID, a.Status, a.ModelName, a.MCP, a.ArchiveBinding,
+		a.Skills, a.EffectsRevision, a.InstalledSkillNames, a.SkillMCPTools, a.DocumentsEnabled, a.MemoryEnabled})
+	return fmt.Sprintf("%x", sha256.Sum256(snapshot))
+}
+
 func (s *Chat) runSingleConversation(ctx context.Context, session *model.ChatSession, cmd service.ConversationCommand, emit func(event string, payload any)) {
 	userMessage, perr := s.persistOrReuseUserMessage(ctx, session, cmd, nil)
 	if perr != nil {
@@ -70,6 +79,7 @@ func (s *Chat) runSingleConversation(ctx context.Context, session *model.ChatSes
 	userMessageUID := userMessage.ChatMessageID
 	run := &model.ChatRun{
 		ChatRunID:     uuid.New().String(),
+		ResumeScope:   resumeScope(session.Agent),
 		SessionID:     session.ChatSessionID,
 		UserMessageID: &userMessageUID,
 		Status:        model.ChatRunStatusPending,
@@ -166,6 +176,21 @@ func (s *Chat) RunConversationResume(ctx context.Context, runUID uuid.UUID, emit
 	if serr != nil {
 		emit("error", ConversationEventPayload{Content: "会话不存在或已删除", ErrorCode: "service.chat.session_not_found", Terminal: true})
 		return
+	}
+	if session.Type == model.SessionTypeSingle && run.ResumeScope != "" {
+		if run.ResumeScope != resumeScope(session.Agent) || run.Status != model.ChatRunStatusInterrupted {
+			emit("error", ConversationEventPayload{Content: "配置已变化或回合尚未暂停，请重新回答", Terminal: true, Recovery: StreamRecoveryPersistedRetry})
+			return
+		}
+		agentID, parseErr := uuid.Parse(session.Agent.DaoAgentID)
+		if parseErr != nil {
+			emit("error", turnUnavailable())
+			return
+		}
+		if _, _, err := s.validateChatAgentAccess(ctx, agentID); err != nil {
+			emit("error", turnUnavailable())
+			return
+		}
 	}
 	// 用户消息定位与过期校验:run 对应的用户消息仍是会话最新一条(新用户消息即作废旧 run)
 	latest, lerr := s.chat.TakeLatestUserMessage(ctx, session.ChatSessionID)
@@ -316,7 +341,10 @@ func (s *Chat) finishLangGraphTurn(ctx context.Context, run *model.ChatRun, cmd 
 	saveCtx := context.WithoutCancel(ctx)
 	switch {
 	case streamErr != nil && errors.Is(streamErr, context.Canceled):
-		// 客户端取消:不保留部分回复,run 标记 interrupted(重试建新 run)
+		// 明确通知引擎，避免只等待 SSE 断开事件。
+		cancelCtx, cancel := context.WithTimeout(saveCtx, time.Second)
+		_ = orchestration.NewClient(s.engineBaseURL).Cancel(cancelCtx, run.ChatRunID)
+		cancel()
 		s.settleRun(saveCtx, run, model.ChatRunStatusInterrupted)
 		emit("stopped", ConversationEventPayload{})
 		return

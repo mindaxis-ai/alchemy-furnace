@@ -163,6 +163,15 @@ async def analyze_semantics(
 
     turn = UserTurnSnapshot.model_validate(state["user_turn"])
     ref = ctx.default_model_ref
+    # 只匹配完整寒暄，避免把带任务的短句或上下文追问当成问候。
+    if (state["session_type"] == "single" and not state["history_snapshot"]
+            and not turn.tool_result and re.fullmatch(
+                r"(?:你好呀?|您好|嗨|在吗|早安|早上好|晚上好|hi|hello|hey)[！!？?。.～~]*",
+                turn.text.strip(), re.IGNORECASE,
+            )):
+        return fallback_understanding(turn.text).model_copy(
+            update={"intent": "casual", "complexity": "tiny"}
+        )
     if ref is None:
         return fallback_understanding(turn.text)
 

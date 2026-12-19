@@ -1,10 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { Cable } from 'lucide-react'
+import { BookOpen, Cable, ChevronDown, ExternalLink } from 'lucide-react'
+import { openExternalUrl } from '@/services/systemService'
 import { del, get, put } from '@/services/api'
 import { AgentCapabilitySection, AgentCapabilitySwitch } from './agent-capability-section'
+
+const archiveRelease = 'https://github.com/mindaxis-ai/the-archive/releases/latest'
 
 type Config = { endpoint: string; has_token: boolean; allowed_tools: string[] }
 type Tool = { name: string; description?: string }
@@ -12,6 +15,9 @@ type Connection = { config: Config | null; tools?: Tool[] }
 
 export function AgentMCPPanel({ agentId }: { agentId: string }) {
   const t = useTranslations('agentMCP')
+  const guideId = useId()
+  const [showGuide, setShowGuide] = useState(false)
+  const [linkFailed, setLinkFailed] = useState(false)
   const path = `/agents/${encodeURIComponent(agentId)}/mcp`
   const [loaded, setLoaded] = useState(false)
   const [config, setConfig] = useState<Config | null>(null)
@@ -68,7 +74,35 @@ export function AgentMCPPanel({ agentId }: { agentId: string }) {
   }))
 
   return (
-    <AgentCapabilitySection icon={<Cable />} title={t('title')} description={t('description')}>
+    <AgentCapabilitySection icon={<Cable />} title={t('title')} description={t('description')}
+      actions={
+        <button type="button" aria-expanded={showGuide} aria-controls={guideId}
+          onClick={() => setShowGuide(open => !open)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/10 px-3 py-1.5 text-sm font-medium hover:bg-gold/20 focus-visible:outline-ring">
+          <BookOpen aria-hidden className="size-4 text-sage" />
+          {t('archive.name')}
+          <ChevronDown aria-hidden className={`size-3.5 transition-transform ${showGuide ? 'rotate-180' : ''}`} />
+        </button>
+      }>
+      <div id={guideId} hidden={!showGuide} className="mt-4 rounded-2xl border border-sage/25 bg-sage/5 p-4 text-sm leading-relaxed">
+        <p>{t('archive.intro')}</p>
+        <button type="button" className="mt-3 inline-flex items-center gap-1.5 font-medium text-primary hover:underline"
+          onClick={() => {
+            setLinkFailed(false)
+            void openExternalUrl(archiveRelease).catch(() => setLinkFailed(true))
+          }}>
+          {t('archive.download')} <ExternalLink aria-hidden className="size-3.5" />
+        </button>
+        {linkFailed && <p role="alert" className="mt-1 text-xs">{t('archive.failed')}
+          <code className="block select-all break-all">{archiveRelease}</code>
+        </p>}
+        <ol className="mt-2 list-decimal space-y-2 pl-5 break-words marker:text-sage">
+          {(['install', 'share', 'connect', 'ask'] as const).map(step => (
+            <li key={step} className="pl-1">{t(`archive.${step}`)}</li>
+          ))}
+        </ol>
+        <p className="mt-3 border-t border-sage/20 pt-2 text-xs text-muted-foreground">{t('archive.privacy')}</p>
+      </div>
       <form className="mt-4 space-y-3" onSubmit={event => { event.preventDefault(); void save() }}>
         <label className="block text-sm">
           {t('endpoint')}

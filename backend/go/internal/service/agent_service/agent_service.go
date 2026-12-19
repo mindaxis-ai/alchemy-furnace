@@ -5,6 +5,7 @@ package agent_service
 
 import (
 	"context"
+	"github.com/alchemy-furnace/server/internal/agentmcp"
 	"time"
 
 	"github.com/alchemy-furnace/server/internal/errors"
@@ -60,7 +61,7 @@ func (s *Agent) GetAgentDetailByUUID(ctx context.Context, uid uuid.UUID) (*model
 
 // CreateAgent 创建道人
 // proactivity 为 nil 时取默认值 50;合法区间 0-100,越界返回 InvalidRequest
-func (s *Agent) CreateAgent(ctx context.Context, name string, avatar string, personality string, modelName string, proactivity *int) (*model.DaoAgent, errors.Error) {
+func (s *Agent) CreateAgent(ctx context.Context, name string, avatar string, personality string, modelName string, proactivity *int, binding *agentmcp.ArchiveBinding) (*model.DaoAgent, errors.Error) {
 	if proactivity != nil && (*proactivity < 0 || *proactivity > 100) {
 		return nil, errors.New(errors.ErrorTypeInvalidRequest, "service.agent.create_proactivity", "主动性需在 0-100 之间")
 	}
@@ -76,12 +77,13 @@ func (s *Agent) CreateAgent(ctx context.Context, name string, avatar string, per
 		proactivityVal = *proactivity
 	}
 	agent := &model.DaoAgent{
-		Name:        name,
-		Avatar:      avatar,
-		Personality: personality,
-		ModelName:   modelName,
-		Status:      "active",
-		Proactivity: proactivityVal,
+		ArchiveBinding: binding,
+		Name:           name,
+		Avatar:         avatar,
+		Personality:    personality,
+		ModelName:      modelName,
+		Status:         "active",
+		Proactivity:    proactivityVal,
 	}
 	if err := s.agent.SaveAgent(ctx, agent); err != nil {
 		return nil, err.Relation(errors.ErrorServerInternalError("service.agent.create"))

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { resumeChatRun, streamChatMessage, type StreamHandlers } from '@/services/chatService'
+import { stopStream, resumeChatRun, streamChatMessage, type StreamHandlers } from '@/services/chatService'
 
 function handlers(overrides: Partial<StreamHandlers> = {}): StreamHandlers {
   return {
@@ -221,4 +221,23 @@ describe('run-aware resume transport', () => {
     expect(onStopped).toHaveBeenCalledWith('run-1')
     expect(onInterrupted).not.toHaveBeenCalled()
   })
+})
+
+it('aborts both new and resumed fetches before the first chunk', async () => {
+  try {
+    vi.stubGlobal('fetch', vi.fn((_url, init: RequestInit) => new Promise<Response>((_, reject) => {
+      expect(init.signal).toBeTruthy()
+      init.signal?.addEventListener('abort', () => reject(new DOMException('Stopped', 'AbortError')))
+    })))
+    for (const resume of [false, true]) {
+      const h = handlers()
+      const pending = resume ? resumeChatRun(RUN_UUID, h) : streamChatMessage(SESSION_UUID, 'hello', h)
+      stopStream()
+      await pending
+      expect(h.onStopped).toHaveBeenCalledTimes(1)
+      expect(h.onInterrupted).not.toHaveBeenCalled()
+    }
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

@@ -80,7 +80,7 @@ func NewPromptDebugPayload(agentID, agentName, modelName string, messages []map[
 // 对外以 UUID 文本标识会话/道人;主键统一 uuid 文本。SSE 入口按 session UUID 解析
 type Chat interface {
 	AdvanceMCPPlan(ctx context.Context, sessionUID uuid.UUID, draft, approval string) (*MCPPlanStep, errors.Error)
-	ProposeMCP(ctx context.Context, sessionUID uuid.UUID, draft string) (*MCPProposal, errors.Error)
+	ProposeMCP(ctx context.Context, sessionUID uuid.UUID, draft string, archive bool) (*MCPProposal, errors.Error)
 	PolishDraft(ctx context.Context, sessionUID uuid.UUID, content string) (string, errors.Error)
 
 	// GetReadiness 汇总可发起正式对话的道人就绪状态;仅道人列表读取失败才返回错误

@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"github.com/alchemy-furnace/server/internal/agentmcp"
 	"time"
 
 	"github.com/alchemy-furnace/server/internal/errors"
@@ -27,29 +28,31 @@ func New(agent service.Agent, memory service.Memory) *Agent {
 
 // Response 道人响应 DTO:id 输出业务主键(DaoAgentID,uuid 文本)
 type Response struct {
-	ID            string    `json:"id"`
-	Name          string    `json:"name"`
-	Avatar        string    `json:"avatar"`
-	Personality   string    `json:"personality"`
-	ModelName     string    `json:"model_name"`
-	Status        string    `json:"status"`
-	Proactivity   int       `json:"proactivity"`
-	MemoryEnabled bool      `json:"memory_enabled"`
-	CreatedAt     time.Time `json:"created_at"`
+	ArchiveBinding *agentmcp.ArchiveBinding `json:"archive_binding,omitempty"`
+	ID             string                   `json:"id"`
+	Name           string                   `json:"name"`
+	Avatar         string                   `json:"avatar"`
+	Personality    string                   `json:"personality"`
+	ModelName      string                   `json:"model_name"`
+	Status         string                   `json:"status"`
+	Proactivity    int                      `json:"proactivity"`
+	MemoryEnabled  bool                     `json:"memory_enabled"`
+	CreatedAt      time.Time                `json:"created_at"`
 }
 
 // toResponse 内部模型 → 对外 DTO
 func toResponse(a *model.DaoAgent) *Response {
 	return &Response{
-		ID:            a.DaoAgentID,
-		Name:          a.Name,
-		Avatar:        a.Avatar,
-		Personality:   a.Personality,
-		ModelName:     a.ModelName,
-		Status:        a.Status,
-		Proactivity:   a.Proactivity,
-		MemoryEnabled: a.MemoryEnabled,
-		CreatedAt:     a.CreatedAt,
+		ArchiveBinding: a.ArchiveBinding,
+		ID:             a.DaoAgentID,
+		Name:           a.Name,
+		Avatar:         a.Avatar,
+		Personality:    a.Personality,
+		ModelName:      a.ModelName,
+		Status:         a.Status,
+		Proactivity:    a.Proactivity,
+		MemoryEnabled:  a.MemoryEnabled,
+		CreatedAt:      a.CreatedAt,
 	}
 }
 

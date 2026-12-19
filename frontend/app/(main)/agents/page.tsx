@@ -22,6 +22,9 @@ import {
   RefreshCw,
   Globe2,
 } from 'lucide-react'
+import { ArchivePicker } from '@/components/agents/archive'
+import { isDesktop } from '@/services/api'
+import type { ArchiveBinding } from '@/services/types'
 import { useAgent } from '@/contexts/AgentContext'
 import { AgentCard } from '@/components/agent-card'
 import { AvatarSourceInput, type AvatarSourceError } from '@/components/avatar-source-input'
@@ -81,7 +84,9 @@ export default function AgentsPage() {
     }
   }, [showCreate])
 
+  const [binding, setBinding] = useState<ArchiveBinding>()
   const openCreate = () => {
+    setBinding(undefined)
     setModelOptionsLoading(true)
     setShowCreate(true)
   }
@@ -101,6 +106,7 @@ export default function AgentsPage() {
     setAvatarError(null)
     if (!name.trim() || !hasSelectedModel) return
     const agent = await addAgent({
+      ...(binding ? { archive_binding: binding } : {}),
       name: name.trim(),
       model_name: modelName,
       personality: personality.trim() || undefined,
@@ -318,6 +324,7 @@ export default function AgentsPage() {
                 )}
               </div>
 
+              {isDesktop() && <ArchivePicker onChange={setBinding} />}
               <div className="flex items-center gap-3 pt-2 flex-wrap">
                 <button
                   type="button"

@@ -33,16 +33,17 @@ func (s *Chat) AdvanceMCPPlan(ctx context.Context, sessionID uuid.UUID, draft, i
 	}
 	results := append(approval.observations, json.RawMessage(observation))
 	finishID := uuid.New()
-	if !s.mcpApprovals.save(finishID, mcpApproval{
-		session: sessionID, agent: approval.agent, draft: draft, observations: results, finish: true,
-		expires: time.Now().Add(5 * time.Minute),
-	}) {
+	approval.observations = results
+	approval.finish = true
+	approval.args = nil
+	approval.expires = time.Now().Add(5 * time.Minute)
+	if !s.mcpApprovals.save(finishID, approval) {
 		return nil, ierr.ErrorInvalidRequest("service.chat.mcp_pending_limit")
 	}
 	step := &service.MCPPlanStep{Finish: finishID.String(), Completed: len(results)}
 	if len(results) < maxMCPPlanSteps {
 		// If proposing the next step fails, keep the completed results usable.
-		step.Next, _ = s.proposeMCP(ctx, sessionID, draft, results)
+		step.Next, _ = s.proposeMCP(ctx, sessionID, draft, &approval, approval.archive)
 	}
 	return step, nil
 }

@@ -14,6 +14,7 @@ import (
 )
 
 type Config struct {
+	KBIDs          []int    `json:"kb_ids,omitempty"`
 	Endpoint       string   `json:"endpoint"`
 	EncryptedToken string   `json:"encrypted_token,omitempty"`
 	AllowedTools   []string `json:"allowed_tools"`
